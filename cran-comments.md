@@ -5,6 +5,16 @@ trials. The bundled example, statistical analyses and automated tests run
 without downloading weather data. The optional weather action sends site
 coordinates and dates to NASA POWER. The application uses system fonts.
 
+## Release checks
+
+On 14 December 2026 the same source archive built by R 4.6.2 passed
+R CMD check --as-cran --no-manual with 0 errors, 0 warnings and 0 notes
+on Linux, macOS and Windows. Each system also installed the package with
+required dependencies only and served the application, stylesheet and logo
+over HTTP. Incoming checks and the PDF manual are assigned to R-devel.
+
+[Release checks and source archive](https://github.com/SalvaOsuna/MERIDIAN/actions/runs/49334667582)
+
 ## Local checks
 
 Ubuntu 26.04, R 4.5.2, Pandoc 3.10, g++ 15.2.0

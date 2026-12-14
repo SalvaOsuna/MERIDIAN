@@ -1,18 +1,10 @@
-const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {launchTrialApp} = require('./browser.cjs');
 const fs = require('fs');
 const path = require('path');
 const out = path.resolve('validation-output/browser');
 fs.mkdirSync(out,{recursive:true});
 (async()=>{
-  const browser = await chromium.launch({channel: process.env.BROWSER_CHANNEL || (process.platform==='win32'?'msedge':undefined),headless:true});
-  const page = await browser.newPage({viewport:{width:1600,height:1100}});
-  page.setDefaultTimeout(60000);
-  const idle = async()=>{
-    await page.waitForTimeout(300);
-    await page.waitForFunction(()=>!document.documentElement.classList.contains('shiny-busy') && !Array.from(document.querySelectorAll('.recalculating')).some(x=>x.getClientRects().length));
-    const errors=await page.locator('.shiny-output-error:visible,.shiny-notification-error:visible').allTextContents();
-    if(errors.length) throw Error(errors.join('; '));
-  };
+  const {browser, page, idle} = await launchTrialApp();
   const visitTabs=async(value)=>{
     const titles=await page.locator(`div.tab-pane[data-value="${value}"] a[role="tab"]:visible`).allTextContents();
     for(const raw of titles){
@@ -22,7 +14,6 @@ fs.mkdirSync(out,{recursive:true});
       console.log('TAB OK',value,title);
     }
   };
-  await page.goto('http://127.0.0.1:3876');
   await page.locator('#btn_load_example').click();
   await page.waitForFunction(()=>document.querySelector('#data-design_type')?.textContent==='RCBD');
   await page.locator('a[data-value="tab_eda"]').click(); await idle();

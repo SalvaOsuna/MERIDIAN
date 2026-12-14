@@ -1,4 +1,4 @@
-const {chromium} = require('playwright');
+const {launchTrialApp} = require('./browser.cjs');
 const fs = require('fs');
 const path = require('path');
 const traits = ['VegP','DTM','RepP','lodging','YLD','YLD_kgha','PRT','CPY_kgha','DS'];
@@ -7,16 +7,10 @@ const label = process.argv[3] || 'current';
 const out = path.resolve('validation-output/activate');
 fs.mkdirSync(out,{recursive:true});
 (async()=>{
-  const browser = await chromium.launch({channel:'msedge',headless:true});
-  const page = await browser.newPage({viewport:{width:1600,height:1100},acceptDownloads:true});
-  page.setDefaultTimeout(90000);
+  const {browser, page, idle, select: choose} = await launchTrialApp(3877, label !== 'before');
   const logs=[];
-  const idle=async()=>{
-    await page.waitForTimeout(400);
-    await page.waitForFunction(()=>window.Shiny && !document.documentElement.classList.contains('shiny-busy') && !Array.from(document.querySelectorAll('.recalculating')).some(x=>x.getClientRects().length));
-  };
   const select=async(id,value)=>{
-    await page.locator('#'+id).evaluate((el,v)=>el.selectize ? el.selectize.setValue(v) : window.jQuery(el).val(v).trigger('change'),value); await idle();
+    await choose(id, value);
     if(label !== 'before' && await page.locator('#'+id).inputValue() !== value) throw Error('Trait not selected: '+value);
   };
   const inspect=async(stage,id)=>{
@@ -29,7 +23,7 @@ fs.mkdirSync(out,{recursive:true});
     if(label !== 'before' && (state.errors.length || !state.traces?.length || /error:/i.test(state.text||'') ||
       (stage.includes('heatmap') && !state.traces.some(t=>t.type==='heatmap')))) throw Error('Invalid plot: '+stage);
   };
-  await page.goto('http://127.0.0.1:3877'); await page.locator('#btn_upload_own').click();
+  await page.locator('#btn_upload_own').click();
   await page.locator('#data-file_upload').setInputFiles(dataset);
   await page.waitForFunction(()=>document.querySelector('#data-col_gen')?.selectize?.options?.Lentil);
   await page.evaluate(traits=>{

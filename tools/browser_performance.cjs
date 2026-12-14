@@ -1,31 +1,16 @@
-const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {launchTrialApp} = require('./browser.cjs');
 const fs = require('fs');
 const path = require('path');
 const out = path.resolve('validation-output/performance');
+fs.mkdirSync(out, {recursive: true});
 (async () => {
-  const browser = await chromium.launch({channel: 'msedge', headless: true});
-  const page = await browser.newPage({viewport: {width: 1600, height: 1100}, acceptDownloads: true});
-  page.setDefaultTimeout(90000);
-  const idle = async () => {
-    await page.waitForTimeout(350);
-    await page.waitForFunction(() => window.Shiny && !document.documentElement.classList.contains('shiny-busy') && !Array.from(document.querySelectorAll('.recalculating')).some(el => el.getClientRects().length));
-    const errors = await page.locator('.shiny-output-error:visible,.shiny-notification-error:visible').allTextContents();
-    if (errors.length) throw Error(errors.join('; '));
-  };
-  const select = async (id, value) => {
-    await page.locator('#'+id).evaluate((el,v) => {
-      if(el.selectize) el.selectize.setValue(v);
-      else window.jQuery(el).val(v).trigger('change');
-    }, value);
-    await idle();
-  };
+  const {browser, page, idle, select} = await launchTrialApp();
   const timings = [];
   const timed = async (label, action) => {
     const start = Date.now(); await action(); await idle();
     timings.push({stage: label, seconds: (Date.now()-start)/1000});
     console.log(timings[timings.length-1]);
   };
-  await page.goto('http://127.0.0.1:3876');
   await page.locator('#btn_upload_own').click();
   await page.locator('#data-file_upload').setInputFiles(path.join(out,'user-sized-example.csv'));
   await page.waitForFunction(() => document.querySelector('#data-col_gen')?.value === 'gen');

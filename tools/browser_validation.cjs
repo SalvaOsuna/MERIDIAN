@@ -1,29 +1,11 @@
-const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {launchTrialApp} = require('./browser.cjs');
 const fs = require('fs');
 const path = require('path');
 const out = path.resolve('validation-output/browser');
 fs.mkdirSync(out, {recursive: true});
 (async () => {
-  const browser = await chromium.launch({channel: process.env.BROWSER_CHANNEL || (process.platform === 'win32' ? 'msedge' : undefined), headless: true});
-  const context = await browser.newContext({viewport: {width: 1600, height: 1100}, acceptDownloads: true});
-  const page = await context.newPage();
-  page.setDefaultTimeout(60000);
-  page.on('pageerror', e => console.log('BROWSER ERROR:', e.message));
-  page.on('console', m => { if (m.type() === 'error') console.log('CONSOLE ERROR:', m.text()); });
-  page.on('response', r => { if(r.status() >= 400) console.log('HTTP', r.status(), r.url()); });
+  const {browser, page, idle, select, errors} = await launchTrialApp();
   const tab = async (value) => page.locator(`a[data-value="${value}"]`).click();
-  const idle = async () => {
-    await page.waitForFunction(() => window.Shiny && !document.documentElement.classList.contains('shiny-busy') && !document.querySelector('.shiny-output-error:not(.shiny-output-error-validation)'));
-  };
-  const select = async (id,value) => {
-    await page.locator('#'+id).evaluate((el,v)=>{ if(el.selectize) el.selectize.setValue(v); else { window.jQuery(el).val(v).trigger('change'); } },value);
-    await idle();
-  };
-  const errors = async () => {
-    const messages = await page.locator('.shiny-output-error:visible,.shiny-notification-error:visible').allTextContents();
-    console.log('Visible errors:',messages);
-    if(messages.length) throw Error(messages.join('; '));
-  };
   const download = async (id, filename) => {
     const pending = page.waitForEvent('download');
     await page.locator('#'+id).click();
@@ -31,35 +13,34 @@ fs.mkdirSync(out, {recursive: true});
     await file.saveAs(path.join(out, filename || file.suggestedFilename()));
     console.log('DOWNLOAD', filename || file.suggestedFilename(), fs.statSync(path.join(out, filename || file.suggestedFilename())).size);
   };
-  await page.goto('http://127.0.0.1:3876');
   await page.locator('#btn_load_example').click();
   await page.waitForFunction(() => document.querySelector('#data-col_gen')?.value === 'Genotype');
   await page.waitForFunction(() => document.querySelector('#data-design_type')?.textContent === 'RCBD');
   await idle();
   await page.screenshot({path: path.join(out, '01-data.png'), fullPage: true});
-  console.log('DATA LOADED'); await errors();
+  console.log('DATA LOADED');
   await tab('tab_anova'); await page.locator('#anova-run_anova').click();
   await page.waitForFunction(()=>document.querySelector('#anova-anova_table')?.textContent.includes('Genotype (G)'));
-  await idle(); await errors(); console.log('ANOVA OK');
+  await idle(); console.log('ANOVA OK');
   await page.screenshot({path:path.join(out,'02-anova.png'),fullPage:true});
   await page.locator('#anova-send_anova_table_report').click();
   await page.locator('#anova-send_ss_barplot_report').click();
   await page.locator('#anova-send_blups_table_report').click();
   await tab('tab_stability'); await page.locator('#stability-run_stability').click();
   await page.waitForFunction(()=>document.querySelector('#stability-plot_ammi1 .plot-container'));
-  await idle(); await errors(); console.log('STABILITY OK');
+  await idle(); console.log('STABILITY OK');
   await page.locator('#stability-send_ammi1_report').click();
   await page.locator('#stability-send_processing_report').click();
   await page.screenshot({path:path.join(out,'03-stability.png'),fullPage:true});
   await tab('tab_adaptation'); await page.locator('#adaptation-run_adaptation').click();
   await page.waitForFunction(()=>document.querySelector('#adaptation-plot_fw .plot-container'));
-  await idle(); await errors(); console.log('ADAPTATION OK');
+  await idle(); console.log('ADAPTATION OK');
   await page.locator('#adaptation-send_fw_report').click();
   await page.locator('#adaptation-send_adaptation_tables').click();
   await page.locator('#adaptation-send_enviromics_outputs').click();
   await tab('tab_spatial'); await page.locator('#spatial-run_spats').click();
   await page.waitForFunction(()=>document.querySelector('#spatial-spats_plot img'));
-  await idle(); await errors(); console.log('SPATIAL OK');
+  await idle(); console.log('SPATIAL OK');
   await page.locator('#spatial-send_spats_trend_report').click();
   await page.screenshot({path:path.join(out,'04-spatial.png'),fullPage:true});
   await page.getByRole('tab',{name:'Within Environment Means',exact:true}).click();
@@ -94,7 +75,11 @@ fs.mkdirSync(out, {recursive: true});
     await page.locator('#reports-generate_report').click();
     const file = await pending;
     await file.saveAs(path.join(out,'example-report.'+fmt.toLowerCase()));
-    console.log('REPORT',fmt,fs.statSync(path.join(out,'example-report.'+fmt.toLowerCase())).size);
+    const report = fs.readFileSync(path.join(out, 'example-report.' + fmt.toLowerCase()));
+    if (fmt === 'PDF' ? !report.subarray(0, 5).equals(Buffer.from('%PDF-')) : !report.includes('Methods and provenance')) {
+      throw Error('Invalid ' + fmt + ' report');
+    }
+    console.log('REPORT', fmt, report.length);
     await errors();
   }
   // A change of trait must clear live results while preserving registered snapshots.
