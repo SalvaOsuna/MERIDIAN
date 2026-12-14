@@ -19,7 +19,7 @@ params:
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE,
   dpi = 300, fig.width = 9, fig.height = 6, fig.align = "center")
-if (capabilities("cairo")) knitr::opts_chunk$set(dev = "png", dev.args = list(type = "cairo"))
+knitr::opts_chunk$set(dev = "ragg_png")
 escape <- function(x) as.character(htmltools::htmlEscape(as.character(x)))
 ```
 

@@ -10,6 +10,10 @@ make_report_item_id <- function(module, item_type, trait, name) {
   paste0(paste(parts[nzchar(parts)], collapse = "__"), "__", substr(digest::digest(list(module, item_type, trait, name)), 1, 8))
 }
 
+# Upload bundles are immutable within a reactive update. Standalone callers
+# can still compute a fresh signature for a modified data frame.
+bundle_signature <- function(db) db$signature %||% make_dataset_signature(db)
+
 make_dataset_signature <- function(db) {
   if (is.null(db) || is.null(db$data)) return(NULL)
   payload <- db[intersect(c("data", "gen_col", "env_col", "rep_col", "block_col", "row_col", "col_col", "traits", "design", "augmented_checks", "env_data"), names(db))]

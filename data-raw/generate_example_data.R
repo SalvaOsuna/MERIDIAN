@@ -95,7 +95,7 @@ df <- do.call(rbind, lapply(split(df, df$Environment), function(env_df) {
     )
   }))
   
-  # Randomize plots within each rep slightly to mix genotypes, but we keep the Rep structure
+  # The repeated genotype layout demonstrates spatial confounding in fixed-effect models.
   env_df$Row <- coords$Row
   env_df$Col <- coords$Col
   
@@ -125,5 +125,5 @@ df$DaysToFlowering[miss_indices[5]]   <- NA
 df$TKW[miss_indices[6]]              <- NA
 
 # Write CSV
-write.csv(df, file.path("data", "example_phenotypic.csv"), row.names = FALSE)
+write.csv(df, file.path("inst", "extdata", "example_phenotypic.csv"), row.names = FALSE)
 cat("Generated example_phenotypic.csv:", nrow(df), "rows\n")

@@ -15,6 +15,7 @@
 #' @param trait Trait column name
 #' @return List with env_strat dataframe
 #' @param direction Selection objective: higher or lower
+#' @noRd
 run_mega_envs <- function(df, gen_col, env_col, trait, direction = "higher") {
   d <- data.frame(GEN = as.character(df[[gen_col]]), ENV = as.character(df[[env_col]]), Y = df[[trait]])
   d <- d[is.finite(d$Y), , drop = FALSE]
@@ -36,6 +37,7 @@ run_mega_envs <- function(df, gen_col, env_col, trait, direction = "higher") {
 #' @param env_col Environment column name
 #' @param trait Trait column name
 #' @return Data frame with fitted lines and scatter data
+#' @noRd
 run_finlay_wilkinson <- function(df, gen_col, env_col, trait) {
   input <- prepare_gge_data(df, gen_col, env_col, trait)
   M <- input$matrix
@@ -66,6 +68,7 @@ run_finlay_wilkinson <- function(df, gen_col, env_col, trait) {
 #' @param env_data Data frame with environmental covariates
 #' @param env_col Column name representing environments
 #' @return prcomp object and formatted data
+#' @noRd
 compute_env_pca <- function(env_data, env_col) {
   validate_covariate_keys(env_data, env_col)
   cols <- setdiff(names(env_data)[vapply(env_data, is.numeric, logical(1))], env_col)
@@ -87,9 +90,12 @@ compute_env_pca <- function(env_data, env_col) {
 #' @param env_means Data frame from run_finlay_wilkinson (contains env_mean)
 #' @param env_col Column name for environments
 #' @return Correlation matrix
+#' @noRd
 compute_covariate_correlations <- function(env_data, env_means, env_col) {
   validate_covariate_keys(env_data, env_col)
   validate_covariate_keys(env_means, env_col)
+  env_data[[env_col]] <- as.character(env_data[[env_col]])
+  env_means[[env_col]] <- as.character(env_means[[env_col]])
   merged <- dplyr::inner_join(env_data, env_means, by = env_col)
   cols <- setdiff(names(merged)[vapply(merged, is.numeric, logical(1))], env_col)
   num <- merged[cols]
@@ -195,10 +201,16 @@ fetch_nasa_weather <- function(lat, lon, start_date, end_date) {
     return(NULL)
   }
 
+  if (!requireNamespace("nasapower", quietly = TRUE)) {
+    stop("Install the optional 'nasapower' package to retrieve weather.", call. = FALSE)
+  }
+  if (!is.finite(lat) || abs(lat) > 90 || !is.finite(lon) || abs(lon) > 180 || end_date < start_date) {
+    stop("Check latitude, longitude and the order of the requested dates.", call. = FALSE)
+  }
   s_str <- format(start_date, "%Y-%m-%d")
   e_str <- format(end_date, "%Y-%m-%d")
 
-  max_retries <- 2
+  max_retries <- 1
   daily_weather <- NULL
 
   for (attempt in seq_len(max_retries + 1)) {
@@ -231,7 +243,9 @@ fetch_nasa_weather <- function(lat, lon, start_date, end_date) {
 #' @param daily_weather Data frame containing daily variables
 #' @param dtf_mean Mean days to flowering (optional)
 #' @param dtm_mean Mean days to maturity (optional)
-#' @return A single-row data frame with computed indices
+#' @return A single-row data frame with computed indices. Missing measurements
+#'   and -999 are omitted. An index with no observed days is missing.
+#'   Totals for incomplete series cover only observed days.
 #' @details Growing degree days use a base temperature of 10 degrees Celsius.
 #'   Reproductive heat-stress days count maximum temperatures above 30 degrees
 #'   Celsius. These fixed thresholds are not crop-specific calibrations.
@@ -254,93 +268,68 @@ calculate_enviromic_indices <- function(daily_weather, dtf_mean = NULL, dtm_mean
     ))
   }
 
-  tmax <- as.numeric(daily_weather$T2M_MAX)
-  tmin <- as.numeric(daily_weather$T2M_MIN)
-  precip <- as.numeric(daily_weather$PRECTOTCORR)
-  rh <- as.numeric(daily_weather$RH2M)
-  solar <- as.numeric(daily_weather$ALLSKY_SFC_SW_DWN)
-
-  avg_temp <- (tmax + tmin) / 2
-  mean_temp <- mean(avg_temp, na.rm = TRUE)
-  total_rainfall <- sum(precip, na.rm = TRUE)
-  total_gdd <- sum(pmax(avg_temp - 10, 0), na.rm = TRUE)
-  mean_rh <- mean(rh, na.rm = TRUE)
-  total_solar <- sum(solar, na.rm = TRUE)
-
+  # Missing observations, including the POWER fill value, are never zero rainfall.
+  series <- function(name) {
+    x <- daily_weather[[name]]
+    if (is.null(x)) return(rep(NA_real_, nrow(daily_weather)))
+    x <- as.numeric(as.character(x))
+    x[!is.finite(x) | x == -999] <- NA_real_
+    x
+  }
+  summarise_days <- function(x, fun) {
+    if (all(is.na(x))) return(NA_real_)
+    round(fun(x, na.rm = TRUE), 2)
+  }
+  tmax <- series("T2M_MAX")
+  temp <- (tmax + series("T2M_MIN")) / 2
+  rain <- series("PRECTOTCORR")
+  degree_days <- pmax(temp - 10, 0)
   res <- data.frame(
-    MeanTemp_C = round(mean_temp, 2),
-    TotalRainfall_mm = round(total_rainfall, 2),
-    GDD = round(total_gdd, 2),
-    MeanRH_pct = round(mean_rh, 2),
-    TotalSolar_MJ = round(total_solar, 2),
-    stringsAsFactors = FALSE
+    MeanTemp_C = summarise_days(temp, mean),
+    TotalRainfall_mm = summarise_days(rain, sum),
+    GDD = summarise_days(degree_days, sum),
+    MeanRH_pct = summarise_days(series("RH2M"), mean),
+    TotalSolar_MJ = summarise_days(series("ALLSKY_SFC_SW_DWN"), sum)
   )
 
-  # Stage divisions
-  n_days <- nrow(daily_weather)
-  has_dtf <- !is.null(dtf_mean) && !is.na(dtf_mean) && dtf_mean > 0
-  has_dtm <- !is.null(dtm_mean) && !is.na(dtm_mean) && dtm_mean > 0
-
-  if (has_dtf) {
-    dtf_idx <- min(n_days, round(dtf_mean))
-
-    # Vegetative phase: 1 to dtf_idx
-    veg_avg_temp <- avg_temp[1:dtf_idx]
-    veg_precip <- precip[1:dtf_idx]
-
-    res$GDD_Veg <- round(sum(pmax(veg_avg_temp - 10, 0), na.rm = TRUE), 2)
-    res$TotalRainfall_Veg <- round(sum(veg_precip, na.rm = TRUE), 2)
-    res$MeanTemp_Veg <- round(mean(veg_avg_temp, na.rm = TRUE), 2)
-
-    rep_start <- min(n_days + 1, dtf_idx + 1)
-  } else {
-    rep_start <- 1
+  n <- nrow(daily_weather)
+  boundary <- function(day, default) {
+    if (is.null(day) || is.na(day)) return(default)
+    if (!is.finite(day) || round(day) < 1) stop("Stage dates must be positive days from planting.")
+    min(n, round(day))
   }
-
-  if (has_dtm) {
-    dtm_idx <- min(n_days, round(dtm_mean))
-  } else {
-    dtm_idx <- n_days
+  flowering <- boundary(dtf_mean, 0)
+  maturity <- boundary(dtm_mean, n)
+  if (flowering > maturity) stop("Days to flowering cannot exceed days to maturity.")
+  days <- seq_len(n)
+  stages <- list()
+  if (flowering > 0) stages$Veg <- days <= flowering
+  if (flowering > 0 || (!is.null(dtm_mean) && !is.na(dtm_mean))) {
+    stages$Rep <- days > flowering & days <= maturity
   }
-
-  # Reproductive phase runs from rep_start to dtm_idx
-  if (has_dtf || has_dtm) {
-    if (rep_start <= dtm_idx) {
-      rep_indices <- rep_start:dtm_idx
-      rep_avg_temp <- avg_temp[rep_indices]
-      rep_precip <- precip[rep_indices]
-      rep_tmax <- tmax[rep_indices]
-
-      res$GDD_Rep <- round(sum(pmax(rep_avg_temp - 10, 0), na.rm = TRUE), 2)
-      res$TotalRainfall_Rep <- round(sum(rep_precip, na.rm = TRUE), 2)
-      res$MeanTemp_Rep <- round(mean(rep_avg_temp, na.rm = TRUE), 2)
-      res$HeatStressDays_Rep <- sum(rep_tmax > 30, na.rm = TRUE)
-    } else {
-      res$GDD_Rep <- 0
-      res$TotalRainfall_Rep <- 0
-      res$MeanTemp_Rep <- as.numeric(NA)
-      res$HeatStressDays_Rep <- 0
-    }
+  if (!is.null(dtm_mean) && !is.na(dtm_mean)) stages$Late <- days > maturity
+  for (stage in names(stages)) {
+    idx <- stages[[stage]]
+    res[[paste0("GDD_", stage)]] <- summarise_days(degree_days[idx], sum)
+    res[[paste0("TotalRainfall_", stage)]] <- summarise_days(rain[idx], sum)
+    res[[paste0("MeanTemp_", stage)]] <- summarise_days(temp[idx], mean)
+    if (stage == "Rep") res$HeatStressDays_Rep <- summarise_days(tmax[idx] > 30, sum)
   }
-
-  # Late phase runs from dtm_idx + 1 to n_days if dtm is earlier than harvest
-  if (has_dtm) {
-    if (dtm_idx < n_days) {
-      late_indices <- (dtm_idx + 1):n_days
-      late_avg_temp <- avg_temp[late_indices]
-      late_precip <- precip[late_indices]
-
-      res$GDD_Late <- round(sum(pmax(late_avg_temp - 10, 0), na.rm = TRUE), 2)
-      res$TotalRainfall_Late <- round(sum(late_precip, na.rm = TRUE), 2)
-      res$MeanTemp_Late <- round(mean(late_avg_temp, na.rm = TRUE), 2)
-    } else {
-      res$GDD_Late <- 0
-      res$TotalRainfall_Late <- 0
-      res$MeanTemp_Late <- as.numeric(NA)
-    }
-  }
-
   res
+}
+
+environment_columns <- function(data) {
+  patterns <- c(env = "^(env|site|loc)", lat = "^lat", lon = "^lon",
+                planting = "plant", harvest = "harvest")
+  vapply(patterns, function(pattern) {
+    grep(pattern, names(data), ignore.case = TRUE, value = TRUE)[1L]
+  }, character(1))
+}
+
+crop_duration <- function(planting, harvest) {
+  days <- as.numeric(harvest - planting)
+  valid <- days[is.finite(days) & days >= 30 & days <= 200]
+  if (length(valid)) round(mean(valid)) else 120
 }
 
 #' Process environmental covariates table and calculate derived indices
@@ -348,7 +337,11 @@ calculate_enviromic_indices <- function(daily_weather, dtf_mean = NULL, dtm_mean
 #' @param dtf_means Optional named numeric vector of mean days to flowering per environment
 #' @param dtm_means Optional named numeric vector of mean days to maturity per environment
 #' @param session Optional Shiny session object
-#' @return Processed data frame with computed environmental indices
+#' @return One row per environment, including weather indices. In the absence
+#'   of location or date columns the original data are returned.
+#' @details Requests site coordinates and date ranges from 'NASA POWER' using
+#'   the optional 'nasapower' package. Missing harvest dates use the mean
+#'   observed duration between 30 and 200 days, or 120 days if none qualify.
 #' @examples
 #' \dontrun{
 #' environments <- data.frame(
@@ -361,113 +354,70 @@ calculate_enviromic_indices <- function(daily_weather, dtf_mean = NULL, dtm_mean
 process_environmental_covariates <- function(env_data, dtf_means = NULL, dtm_means = NULL, session = NULL) {
   if (is.null(env_data) || nrow(env_data) == 0) return(env_data)
 
-  col_names <- names(env_data)
-
-  env_col  <- col_names[grep("^(env|site|loc)", col_names, ignore.case = TRUE)][1]
-  lat_col  <- col_names[grep("^lat", col_names, ignore.case = TRUE)][1]
-  lon_col  <- col_names[grep("^lon", col_names, ignore.case = TRUE)][1]
-  pdate_col <- col_names[grep("plant", col_names, ignore.case = TRUE)][1]
-  hdate_col <- col_names[grep("harvest", col_names, ignore.case = TRUE)][1]
-
+  keys <- environment_columns(env_data)
+  env_col <- keys[["env"]]
   if (is.na(env_col)) stop("An 'Environment' column is required in the environmental data.", call. = FALSE)
-  if (is.na(lat_col) || is.na(lon_col) || is.na(pdate_col) || is.na(hdate_col)) {
-    return(env_data)
-  }
+  if (anyNA(keys)) return(env_data)
+  check <- validate_environmental_data(env_data)
+  if (!check$valid) stop(paste(check$errors, collapse = " "), call. = FALSE)
+  p_dates <- parse_date_robustly(env_data[[keys[["planting"]]]])
+  h_dates <- parse_date_robustly(env_data[[keys[["harvest"]]]])
+  missing <- is.na(h_dates)
+  if (any(missing)) h_dates[missing] <- p_dates[missing] + crop_duration(p_dates, h_dates)
 
-  p_dates <- parse_date_robustly(env_data[[pdate_col]])
-  h_dates <- parse_date_robustly(env_data[[hdate_col]])
-
-  if (any(is.na(p_dates))) {
-    stop("Could not parse PlantingDate. Please ensure all environments have a valid PlantingDate (e.g. YYYY-MM-DD).", call. = FALSE)
-  }
-
-  # Dynamic imputation for missing HarvestDates
-  if (any(is.na(h_dates))) {
-    valid_idx <- !is.na(h_dates) & !is.na(p_dates)
-    mean_dur <- 120
-    if (sum(valid_idx) > 0) {
-      durations <- as.numeric(h_dates[valid_idx] - p_dates[valid_idx])
-      valid_durs <- durations[durations >= 30 & durations <= 200]
-      if (length(valid_durs) > 0) {
-        mean_dur <- round(mean(valid_durs))
-      } else {
-        mean_dur <- round(mean(durations))
-        if (mean_dur < 30 || mean_dur > 200) mean_dur <- 120
-      }
-    }
-
-    missing_idx <- which(is.na(h_dates))
-    for (idx in missing_idx) {
-      h_dates[idx] <- p_dates[idx] + mean_dur
-    }
-  }
-
-  if (any(is.na(h_dates))) {
-    stop("Could not parse HarvestDate. Please ensure they are valid dates (e.g. YYYY-MM-DD).", call. = FALSE)
-  }
-
-  indices_list <- list()
   n_envs <- nrow(env_data)
-
+  indices_list <- vector("list", n_envs)
+  latitudes <- as.numeric(as.character(env_data[[keys[["lat"]]]]))
+  longitudes <- as.numeric(as.character(env_data[[keys[["lon"]]]]))
   for (i in seq_len(n_envs)) {
     env_name <- as.character(env_data[[env_col]][i])
-    lat <- as.numeric(env_data[[lat_col]][i])
-    lon <- as.numeric(env_data[[lon_col]][i])
-    s_date <- p_dates[i]
-    e_date <- h_dates[i]
-
-    if (!is.null(session) && exists("incProgress", where = "package:shiny")) {
+    if (!is.null(session)) {
       shiny::incProgress(
         amount = 1 / n_envs,
-        detail = paste("Fetching weather for", env_name)
+        detail = paste("Fetching weather for", env_name), session = session
       )
     }
 
-    # Extract dtf and dtm for this specific environment
-    dtf_val <- if (!is.null(dtf_means) && env_name %in% names(dtf_means)) dtf_means[[env_name]] else NULL
-    dtm_val <- if (!is.null(dtm_means) && env_name %in% names(dtm_means)) dtm_means[[env_name]] else NULL
-
-    # Clean/check values
-    if (!is.null(dtf_val) && is.na(dtf_val)) dtf_val <- NULL
-    if (!is.null(dtm_val) && is.na(dtm_val)) dtm_val <- NULL
-
-    daily_w <- fetch_nasa_weather(lat, lon, s_date, e_date)
-    indices_df <- calculate_enviromic_indices(daily_w, dtf_mean = dtf_val, dtm_mean = dtm_val)
-    indices_df[[env_col]] <- env_name
-    indices_list[[i]] <- indices_df
+    stage <- function(x) if (env_name %in% names(x)) x[[env_name]] else NULL
+    daily <- fetch_nasa_weather(latitudes[i], longitudes[i], p_dates[i], h_dates[i])
+    indices_list[[i]] <- calculate_enviromic_indices(daily, stage(dtf_means), stage(dtm_means))
   }
 
-  computed_indices <- dplyr::bind_rows(indices_list)
+  # Results are collected in input order. Avoid joining a second time on the
+  # environment label, which would coerce numeric IDs or multiply repeated keys.
+  indices <- dplyr::bind_rows(indices_list)
+  sites <- data.frame(Environment = env_data[[env_col]], Latitude = latitudes,
+                      Longitude = longitudes, PlantingDate = p_dates, HarvestDate = h_dates)
+  names(sites)[1L] <- env_col
+  extras <- setdiff(names(env_data), c(keys, names(indices)))
+  data.frame(sites, indices, env_data[extras], check.names = FALSE, row.names = NULL)
+}
 
-  # Dynamically determine the calculated names
-  all_cols <- names(computed_indices)
-  calculated_names <- setdiff(all_cols, env_col)
+# Use observed plot means for both the interactive and exported climate plots.
+climate_means <- function(db, trait) {
+  env <- db$env_data
+  key <- environment_columns(env)[["env"]]
+  validate_covariate_keys(env, key)
+  env[[key]] <- as.character(env[[key]])
+  means <- tapply(db$data[[trait]], db$data[[db$env_col]], mean, na.rm = TRUE)
+  env$Trait_Mean <- as.numeric(means[match(env[[key]], names(means))])
+  env[is.finite(env$Trait_Mean), , drop = FALSE]
+}
 
-  original_extra <- env_data |>
-    dplyr::select(-dplyr::any_of(c(lat_col, lon_col, pdate_col, hdate_col)))
+climate_columns <- function(env) {
+  numeric_cols <- names(env)[vapply(env, is.numeric, logical(1))]
+  setdiff(numeric_cols, c(environment_columns(env), "Trait_Mean"))
+}
 
-  original_extra <- original_extra |>
-    dplyr::select(-dplyr::any_of(calculated_names))
-
-  geo_date_info <- data.frame(
-    Environment = env_data[[env_col]],
-    Latitude = env_data[[lat_col]],
-    Longitude = env_data[[lon_col]],
-    PlantingDate = p_dates,
-    HarvestDate = h_dates,
-    stringsAsFactors = FALSE
-  )
-  names(geo_date_info)[1] <- env_col
-
-  res_df <- computed_indices |>
-    dplyr::inner_join(geo_date_info, by = env_col) |>
-    dplyr::inner_join(original_extra, by = env_col)
-
-  std_names <- c(env_col, "Latitude", "Longitude", "PlantingDate", "HarvestDate", calculated_names)
-  extra_names <- setdiff(names(res_df), std_names)
-
-  res_df <- res_df |>
-    dplyr::select(dplyr::all_of(c(std_names, extra_names)))
-
-  as.data.frame(res_df)
+climate_correlations <- function(env) {
+  columns <- climate_columns(env)
+  r <- vapply(columns, function(column) {
+    keep <- is.finite(env[[column]]) & is.finite(env$Trait_Mean)
+    x <- env[[column]][keep]
+    y <- env$Trait_Mean[keep]
+    if (length(x) < 3L || stats::sd(x) == 0 || stats::sd(y) == 0) return(NA_real_)
+    stats::cor(x, y)
+  }, numeric(1))
+  r <- sort(r[is.finite(r)])
+  data.frame(Covariate = factor(names(r), levels = names(r)), Correlation = unname(r))
 }

@@ -2,13 +2,14 @@
 #'
 #' @param request Internal Shiny request object.
 #' @keywords internal
+#' @noRd
 app_ui <- function(request) {
   shiny::addResourcePath("assets", app_sys("app/www"))
 
   app_theme <- bslib::bs_theme(
     version  = 5,
-    base_font    = bslib::font_collection(bslib::font_google("Inter", local = FALSE), "Arial", "sans-serif"),
-    heading_font = bslib::font_collection(bslib::font_google("Inter", local = FALSE), "Arial", "sans-serif"),
+    base_font    = bslib::font_collection("system-ui", "Arial", "sans-serif"),
+    heading_font = bslib::font_collection("system-ui", "Arial", "sans-serif"),
     primary   = "#1f8f55",
     secondary = "#60736a",
     success   = "#2fb66d",

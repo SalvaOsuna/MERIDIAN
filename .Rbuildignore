@@ -8,7 +8,6 @@ safeBackup
 ^tools$
 ^\.gitignore$
 ^\.github$
-^\.Rhistory$
 ^\.RData$
 ^\.local-library$
 ^validation-output$
@@ -19,3 +18,11 @@ safeBackup
 ^_pkgdown\.yml$
 ^pkgdown$
 ^vignettes/articles$
+^cran-comments\.md$
+^LICENSE\.md$
+^data-raw$
+^.*\.code-workspace$
+^.*\.log$
+^.*\.Rcheck$
+^.*\.tar\.gz$
+^\.(agents|codex|aws)$

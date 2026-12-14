@@ -43,3 +43,12 @@ test_that("reports contain all selected items with escaped text and truthful met
   expect_match(html, "&lt;script&gt;bad&lt;/script&gt;", fixed = TRUE)
   expect_match(html, "No fitted analyses", fixed = TRUE)
 })
+
+test_that("a missing Cairo device falls back to a real PDF", {
+  for (missing in list(function(...) NULL, function(...) stop("Cairo unavailable"))) {
+    file <- tempfile(fileext = ".pdf")
+    pdf_device(file, 4, 3, "white", cairo = missing)
+    tryCatch(graphics::plot(1:3), finally = grDevices::dev.off())
+    expect_identical(readBin(file, "raw", n = 4), charToRaw("%PDF"))
+  }
+})

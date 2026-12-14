@@ -4,7 +4,7 @@
 *.Rhistory
 .RData
 .Ruserdata
-Shiny_MET.code-workspace
+*.code-workspace
 
 # renv library (large, reproducible from lock file)
 renv/library/
@@ -23,7 +23,6 @@ desktop.ini
 
 # Private data
 data/*.private.*
-Shiny_MET.Rproj
 CRAN-SUBMISSION
 token.txt
 
@@ -32,6 +31,9 @@ token.txt
 *.log
 
 # Build artifacts
+*.Rcheck/
+*.tar.gz
+Rplots.pdf
 inst/doc
 src/*.dll
 src/*.o

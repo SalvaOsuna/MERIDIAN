@@ -31,7 +31,7 @@ mod_adaptation_ui <- function(id) {
       shiny::tags$h6("About this module:"),
       shiny::tags$p(
         style = "font-size: 0.85rem; color: #666;",
-        "Explore how genotypes adapt to different environments and uncover the physical covariates driving adaptation."
+        "Explore how genotypes adapt to different environments and uncover the associations with environmental covariates."
       )
     ),
 
@@ -91,7 +91,6 @@ mod_adaptation_server <- function(id, data_result, report_registry = NULL) {
     ns <- session$ns
 
     db <- shiny::reactive({
-      req(data_result$data_bundle())
       require_valid_bundle(data_result$data_bundle())
     })
 
@@ -99,11 +98,11 @@ mod_adaptation_server <- function(id, data_result, report_registry = NULL) {
     shiny::observeEvent(db(), {
       traits <- db()$traits
       req(traits)
-      shiny::updateSelectInput(session, "trait", choices = traits, selected = traits[1])
+      shiny::updateSelectInput(session, "trait", choices = traits, selected = keep_choice(input$trait, traits))
     })
 
     # Run analysis
-    adapt_results <- analysis_event(input$run_adaptation, list(make_dataset_signature(db()), input$trait, input$direction), {
+    adapt_results <- analysis_event(input$run_adaptation, list(bundle_signature(db()), input$trait, input$direction), {
       req(db(), input$trait)
 
       shiny::withProgress(message = "Running Adaptation Analysis...", value = 0, {
@@ -129,8 +128,7 @@ mod_adaptation_server <- function(id, data_result, report_registry = NULL) {
 
         if (!is.null(db()$env_data)) {
           # Dynamically detect environment column in env_data
-          env_names <- names(db()$env_data)
-          env_data_env_col <- env_names[grep("^(env|site|loc)", env_names, ignore.case = TRUE)][1]
+          env_data_env_col <- environment_columns(db()$env_data)[["env"]]
           if (is.na(env_data_env_col)) env_data_env_col <- db()$env_col
 
           env_res <- safe_analysis(
@@ -263,7 +261,7 @@ mod_adaptation_server <- function(id, data_result, report_registry = NULL) {
         ggplot2::labs(
           title = paste0("Exploratory environments grouped by observed winner (", trait, ")"),
           x = "Environment",
-          y = paste("Max Mean", trait),
+          y = paste("Winning Mean", trait),
           fill = "Mega-env"
         ) +
         theme_meridian_nature() +
@@ -298,7 +296,7 @@ mod_adaptation_server <- function(id, data_result, report_registry = NULL) {
       res_snapshot <- shiny::isolate(adapt_results())
       db_snapshot <- shiny::isolate(data_result$data_bundle())
       trait <- shiny::isolate(input$trait)
-      sig <- make_dataset_signature(db())
+      sig <- bundle_signature(db())
       register_report_plot(
         registry = report_registry,
         id = make_report_item_id("Adaptation", "plot", trait, name),
@@ -336,7 +334,7 @@ mod_adaptation_server <- function(id, data_result, report_registry = NULL) {
       for (label in names(tables)) if (!is.null(tables[[label]])) register_report_table(report_registry,
         make_report_item_id("Adaptation", "table", res$trait, label), paste(label, "-", res$trait),
         "Adaptation & Enviromics", res$trait, frozen_builder(tables[[label]]),
-        list(dataset_signature = make_dataset_signature(db()), analysis_method = c(res$mega_env$method, res$fw$method)))
+        list(dataset_signature = bundle_signature(db()), analysis_method = c(res$mega_env$method, res$fw$method)))
       shiny::showNotification("Adaptation tables sent to Reports.")
     })
 
@@ -355,7 +353,7 @@ mod_adaptation_server <- function(id, data_result, report_registry = NULL) {
           ggplot2::geom_point() + ggrepel::geom_text_repel() + ggplot2::labs(title = "Environmental PCA") + theme_meridian_nature()
         register_report_plot(report_registry, make_report_item_id("Enviromics", "plot", res$trait, "pca"),
           paste("Environmental PCA -", res$trait), "Adaptation & Enviromics", res$trait, frozen_builder(p),
-          list(dataset_signature = make_dataset_signature(db()), analysis_method = "PCA on scaled nonconstant covariates and complete environments"))
+          list(dataset_signature = bundle_signature(db()), analysis_method = "PCA on scaled nonconstant covariates and complete environments"))
       }
       if (!is.null(res$env_cor)) {
         M <- res$env_cor$cor_mat
@@ -368,11 +366,11 @@ mod_adaptation_server <- function(id, data_result, report_registry = NULL) {
           theme_meridian_nature() + ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 60, hjust = 1))
         register_report_plot(report_registry, make_report_item_id("Enviromics", "plot", res$trait, "correlation"),
           paste("Environmental correlations -", res$trait), "Adaptation & Enviromics", res$trait, frozen_builder(p),
-          list(dataset_signature = make_dataset_signature(db()), analysis_method = "Pearson correlations, pairwise complete observations; pair counts exported separately"))
+          list(dataset_signature = bundle_signature(db()), analysis_method = "Pearson correlations, pairwise complete observations; pair counts exported separately"))
       }
       for (label in names(tables)) register_report_table(report_registry,
         make_report_item_id("Enviromics", "table", res$trait, label), paste(label, "-", res$trait),
-        "Adaptation & Enviromics", res$trait, frozen_builder(tables[[label]]), list(dataset_signature = make_dataset_signature(db())))
+        "Adaptation & Enviromics", res$trait, frozen_builder(tables[[label]]), list(dataset_signature = bundle_signature(db())))
       shiny::showNotification("Environmental plots and tables sent to Reports.")
     })
 
@@ -385,7 +383,7 @@ mod_adaptation_server <- function(id, data_result, report_registry = NULL) {
           shiny::div(
             class = "alert alert-warning m-3",
             shiny::icon("exclamation-triangle"),
-            " No environmental covariates loaded. Please upload environmental data in the Data Upload tab to use these features."
+            " No environmental covariates loaded. Please upload environmental data in Overview to use these features."
           )
         )
       }
@@ -530,56 +528,47 @@ mod_adaptation_server <- function(id, data_result, report_registry = NULL) {
       cor_mat <- adapt_results()$env_cor$cor_mat
       color_vec <- grDevices::colorRampPalette(unname(meridian_nature_palette()[c("heat_low", "heat_mid", "heat_high")]))(256)
 
-      if (requireNamespace("heatmaply", quietly = TRUE)) {
-        heatmaply::heatmaply_cor(
-          cor_mat,
-          colors = color_vec,
-          main = "Covariate Correlation Heatmap",
-          margins = c(50, 50, 50, 50)
-        )
-      } else {
-        row_order <- seq_len(nrow(cor_mat))
-        col_order <- seq_len(ncol(cor_mat))
+      row_order <- seq_len(nrow(cor_mat))
+      col_order <- seq_len(ncol(cor_mat))
 
-        if (nrow(cor_mat) > 1) {
-          row_order <- tryCatch({
-            d_mat <- cor_mat
-            d_mat[is.na(d_mat)] <- 0
-            stats::hclust(stats::as.dist(1 - d_mat))$order
-          }, error = function(e) seq_len(nrow(cor_mat)))
-          col_order <- row_order
-        }
-
-        cor_mat_clustered <- cor_mat[row_order, col_order, drop = FALSE]
-
-        n_colors <- length(color_vec)
-        colorscale_plotly <- lapply(seq_along(color_vec), function(i) {
-          list((i - 1) / (n_colors - 1), color_vec[i])
-        })
-
-        plotly::plot_ly(
-          x = colnames(cor_mat_clustered),
-          y = rownames(cor_mat_clustered),
-          z = cor_mat_clustered,
-          type = "heatmap",
-          colorscale = colorscale_plotly,
-          zmin = -1, zmax = 1,
-          hovertemplate = "Var1: %{y}<br>Var2: %{x}<br>Correlation: %{z:.2f}<extra></extra>"
-        ) |>
-          meridian_plotly_layout(
-            title = "Covariate Correlation Heatmap",
-            xaxis = list(title = "", tickangle = -45),
-            yaxis = list(title = "", autorange = "reversed"),
-            margin = list(l = 100, r = 30, b = 100, t = 80)
-          )
+      if (nrow(cor_mat) > 1) {
+        row_order <- tryCatch({
+          d_mat <- cor_mat
+          d_mat[is.na(d_mat)] <- 0
+          stats::hclust(stats::as.dist(1 - d_mat))$order
+        }, error = function(e) seq_len(nrow(cor_mat)))
+        col_order <- row_order
       }
+
+      cor_mat_clustered <- cor_mat[row_order, col_order, drop = FALSE]
+
+      n_colors <- length(color_vec)
+      colorscale_plotly <- lapply(seq_along(color_vec), function(i) {
+        list((i - 1) / (n_colors - 1), color_vec[i])
+      })
+
+      plotly::plot_ly(
+        x = colnames(cor_mat_clustered),
+        y = rownames(cor_mat_clustered),
+        z = cor_mat_clustered,
+        type = "heatmap",
+        colorscale = colorscale_plotly,
+        zmin = -1, zmax = 1,
+        hovertemplate = "Var1: %{y}<br>Var2: %{x}<br>Correlation: %{z:.2f}<extra></extra>"
+      ) |>
+        meridian_plotly_layout(
+          title = "Covariate Correlation Heatmap",
+          xaxis = list(title = "", tickangle = -45),
+          yaxis = list(title = "", autorange = "reversed"),
+          margin = list(l = 100, r = 30, b = 100, t = 80)
+        )
     })
 
     output$plot_env_map <- plotly::renderPlotly({
       req(adapt_results()$env_cor)
       # We need Latitude and Longitude to plot map
       merged <- adapt_results()$env_cor$merged_data
-      env_col_name <- db()$env_col
+      env_col_name <- environment_columns(merged)[["env"]]
 
       # Find Lat/Lon cols (case insensitive)
       lat_col <- grep("lat", names(merged), ignore.case = TRUE, value = TRUE)[1]
@@ -608,9 +597,7 @@ mod_adaptation_server <- function(id, data_result, report_registry = NULL) {
           hoverinfo = "text",
           color = ~env_mean,
           colors = unname(meridian_nature_palette()[c("signal_blue", "accent_orange", "accent_red")]),
-          size = ~env_mean,
-          sizes = c(8, 20),
-          marker = list(line = list(width = 0.5, color = meridian_nature_color("neutral_dark")))
+          marker = list(size = 12, line = list(width = 0.5, color = meridian_nature_color("neutral_dark")))
         ) |>
         plotly::layout(
           title = "Geo-Spatial Trial Map",
@@ -633,16 +620,7 @@ mod_adaptation_server <- function(id, data_result, report_registry = NULL) {
       res <- adapt_results()
       req(res)
 
-      col_names <- names(env_df)
-      env_col <- col_names[grep("^(env|site|loc)", col_names, ignore.case = TRUE)][1]
-      if (is.na(env_col)) env_col <- db()$env_col
-      lat_col <- col_names[grep("^lat", col_names, ignore.case = TRUE)][1]
-      lon_col <- col_names[grep("^lon", col_names, ignore.case = TRUE)][1]
-
-      exclude_cols <- c(env_col, lat_col, lon_col, "PlantingDate", "HarvestDate")
-      num_cols <- names(env_df)[sapply(env_df, is.numeric)]
-      covariate_choices <- setdiff(num_cols, exclude_cols)
-
+      covariate_choices <- climate_columns(env_df)
       shiny::updateSelectInput(
         session,
         "climatic_covariate",
@@ -651,39 +629,9 @@ mod_adaptation_server <- function(id, data_result, report_registry = NULL) {
       )
     })
 
-    # ---- Trait-Environment Mean Reactive ----
-    env_means_trait <- shiny::reactive({
-      req(db(), input$trait)
-      df <- db()$data
-      env_col <- db()$env_col
-      trait <- input$trait
-
-      df_std <- df[!is.na(df[[trait]]), ]
-      env_f <- as.factor(df_std[[env_col]])
-      y <- as.numeric(df_std[[trait]])
-
-      means <- tapply(y, env_f, mean, na.rm = TRUE)
-      data.frame(
-        Environment = names(means),
-        Trait_Mean = as.numeric(means),
-        stringsAsFactors = FALSE
-      )
-    })
-
     merged_climatic_data <- shiny::reactive({
-      req(db()$env_data, env_means_trait())
-      env_df <- db()$env_data
-      trait_means <- env_means_trait()
-
-      col_names <- names(env_df)
-      env_col <- col_names[grep("^(env|site|loc)", col_names, ignore.case = TRUE)][1]
-      if (is.na(env_col)) env_col <- db()$env_col
-
-      # Ensure column names are standardized for merge
-      names(trait_means)[1] <- env_col
-
-      # Merge
-      dplyr::inner_join(env_df, trait_means, by = env_col)
+      req(db()$env_data, input$trait)
+      climate_means(db(), input$trait)
     })
 
     # ---- Climatic Drivers Plots ----
@@ -693,20 +641,19 @@ mod_adaptation_server <- function(id, data_result, report_registry = NULL) {
       covariate <- input$climatic_covariate
       trait <- input$trait
 
-      env_col <- col_names[grep("^(env|site|loc)", col_names, ignore.case = TRUE)][1]
-      if (is.na(env_col)) env_col <- db()$env_col
-
+      env_col <- environment_columns(df_merged)[["env"]]
+      req(covariate %in% names(df_merged))
       x_vals <- as.numeric(df_merged[[covariate]])
       y_vals <- as.numeric(df_merged$Trait_Mean)
       envs <- as.character(df_merged[[env_col]])
 
-      valid_idx <- !is.na(x_vals) & !is.na(y_vals)
+      valid_idx <- is.finite(x_vals) & is.finite(y_vals)
       x_vals <- x_vals[valid_idx]
       y_vals <- y_vals[valid_idx]
       envs <- envs[valid_idx]
 
-      if (length(x_vals) < 3) {
-        return(plotly::plotly_empty() |> plotly::layout(title = "Insufficient data points for regression"))
+      if (length(x_vals) < 3 || stats::sd(x_vals) == 0 || stats::sd(y_vals) == 0) {
+        return(plotly::plotly_empty() |> plotly::layout(title = "Regression requires three complete environments and variation in both variables."))
       }
 
       # Fit linear regression model
@@ -786,36 +733,10 @@ mod_adaptation_server <- function(id, data_result, report_registry = NULL) {
       df_merged <- merged_climatic_data()
       trait <- input$trait
 
-      # Select all covariate columns (numeric and not lat/lon/dates)
-      col_names <- names(df_merged)
-      env_col <- col_names[grep("^(env|site|loc)", col_names, ignore.case = TRUE)][1]
-      if (is.na(env_col)) env_col <- db()$env_col
-      lat_col <- col_names[grep("^lat", col_names, ignore.case = TRUE)][1]
-      lon_col <- col_names[grep("^lon", col_names, ignore.case = TRUE)][1]
+      importance_df <- climate_correlations(df_merged)
+      shiny::validate(shiny::need(nrow(importance_df) > 0L,
+        "Correlations require variation and at least three complete environments per covariate."))
 
-      exclude_cols <- c(env_col, lat_col, lon_col, "PlantingDate", "HarvestDate", "Trait_Mean")
-      num_cols <- names(df_merged)[sapply(df_merged, is.numeric)]
-      covariates <- setdiff(num_cols, exclude_cols)
-
-      if (length(covariates) == 0) {
-        return(plotly::plotly_empty() |> plotly::layout(title = "No covariates available for correlation analysis"))
-      }
-
-      # Calculate Pearson correlations
-      cor_results <- sapply(covariates, function(cov) {
-        cor(as.numeric(df_merged[[cov]]), as.numeric(df_merged$Trait_Mean), use = "complete.obs")
-      })
-
-      importance_df <- data.frame(
-        Covariate = names(cor_results),
-        Correlation = as.numeric(cor_results),
-        stringsAsFactors = FALSE
-      )
-
-      importance_df <- importance_df[order(importance_df$Correlation), ]
-      importance_df$Covariate <- factor(importance_df$Covariate, levels = importance_df$Covariate)
-
-      # Select colors dynamically: positive = emerald green, negative = coral/orange
       importance_df$Color <- ifelse(
         importance_df$Correlation >= 0,
         meridian_nature_color("signal_blue"),
@@ -835,7 +756,7 @@ mod_adaptation_server <- function(id, data_result, report_registry = NULL) {
         hovertemplate = "Covariate: %{y}<br>Pearson r: %{x:.3f}<extra></extra>"
       ) |>
         meridian_plotly_layout(
-          title = paste("Climatic Driver Influence on ", trait, sep = ""),
+          title = paste("Climate correlations with ", trait, sep = ""),
           xaxis = list(title = "Pearson Correlation Coefficient (r)", range = c(-1.1, 1.1)),
           yaxis = list(title = "")
         )
@@ -843,28 +764,10 @@ mod_adaptation_server <- function(id, data_result, report_registry = NULL) {
 
     build_climatic_driver_gg <- function(res, current_db, trait, covariate) {
       req(current_db$env_data, trait, covariate)
-      df <- current_db$data
-      env_col_pheno <- current_db$env_col
-      df_std <- df[!is.na(df[[trait]]), ]
-      means <- tapply(df_std[[trait]], df_std[[env_col_pheno]], mean, na.rm = TRUE)
-
-      trait_means <- data.frame(
-        Environment = names(means),
-        Trait_Mean = as.numeric(means),
-        stringsAsFactors = FALSE
-      )
-
-      env_data_col_names <- names(current_db$env_data)
-      env_data_env_col <- env_data_col_names[grep("^(env|site|loc)", env_data_col_names, ignore.case = TRUE)][1]
-      if (is.na(env_data_env_col)) env_data_env_col <- env_col_pheno
-
-      names(trait_means)[1] <- env_data_env_col
-
-      df_merged <- dplyr::inner_join(current_db$env_data, trait_means, by = env_data_env_col)
-
-      x_vals <- as.numeric(df_merged[[covariate]])
-      y_vals <- as.numeric(df_merged$Trait_Mean)
-
+      df_merged <- climate_means(current_db, trait)
+      df_merged <- df_merged[is.finite(df_merged[[covariate]]) & is.finite(df_merged$Trait_Mean), ]
+      shiny::req(nrow(df_merged) >= 3, stats::sd(df_merged[[covariate]]) > 0,
+                 stats::sd(df_merged$Trait_Mean) > 0)
       ggplot2::ggplot(df_merged, ggplot2::aes(x = .data[[covariate]], y = .data$Trait_Mean)) +
         ggplot2::geom_point(color = meridian_nature_color("signal_blue"), size = 3, alpha = 0.8) +
         ggplot2::geom_smooth(method = "lm", formula = y ~ x, color = meridian_nature_color("accent_red"), se = TRUE, fill = "gray90", alpha = 0.5) +
@@ -878,46 +781,8 @@ mod_adaptation_server <- function(id, data_result, report_registry = NULL) {
 
     build_climatic_importance_gg <- function(res, current_db, trait) {
       req(current_db$env_data, trait)
-      df <- current_db$data
-      env_col_pheno <- current_db$env_col
-      df_std <- df[!is.na(df[[trait]]), ]
-      means <- tapply(df_std[[trait]], df_std[[env_col_pheno]], mean, na.rm = TRUE)
-
-      trait_means <- data.frame(
-        Environment = names(means),
-        Trait_Mean = as.numeric(means),
-        stringsAsFactors = FALSE
-      )
-
-      env_data_col_names <- names(current_db$env_data)
-      env_data_env_col <- env_data_col_names[grep("^(env|site|loc)", env_data_col_names, ignore.case = TRUE)][1]
-      if (is.na(env_data_env_col)) env_data_env_col <- env_col_pheno
-
-      names(trait_means)[1] <- env_data_env_col
-
-      df_merged <- dplyr::inner_join(current_db$env_data, trait_means, by = env_data_env_col)
-
-      col_names <- names(df_merged)
-      lat_col <- col_names[grep("^lat", col_names, ignore.case = TRUE)][1]
-      lon_col <- col_names[grep("^lon", col_names, ignore.case = TRUE)][1]
-
-      exclude_cols <- c(env_data_env_col, lat_col, lon_col, "PlantingDate", "HarvestDate", "Trait_Mean")
-      num_cols <- names(df_merged)[sapply(df_merged, is.numeric)]
-      covariates <- setdiff(num_cols, exclude_cols)
-
-      cor_results <- sapply(covariates, function(cov) {
-        cor(as.numeric(df_merged[[cov]]), as.numeric(df_merged$Trait_Mean), use = "complete.obs")
-      })
-
-      importance_df <- data.frame(
-        Covariate = names(cor_results),
-        Correlation = as.numeric(cor_results),
-        stringsAsFactors = FALSE
-      )
-
-      importance_df <- importance_df[order(importance_df$Correlation), ]
-      importance_df$Covariate <- factor(importance_df$Covariate, levels = importance_df$Covariate)
-
+      importance_df <- climate_correlations(climate_means(current_db, trait))
+      shiny::req(nrow(importance_df) > 0)
       ggplot2::ggplot(importance_df, ggplot2::aes(y = .data$Covariate, x = Correlation, fill = Correlation >= 0)) +
         ggplot2::geom_col(width = 0.7, alpha = 0.85) +
         ggplot2::scale_fill_manual(

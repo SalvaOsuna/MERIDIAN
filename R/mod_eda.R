@@ -285,7 +285,6 @@ mod_eda_server <- function(id, data_result, report_registry = NULL) {
 
     # ---- Helper: Get data bundle ----
     db <- shiny::reactive({
-      req(data_result$data_bundle())
       require_valid_bundle(data_result$data_bundle())
     })
 
@@ -296,7 +295,7 @@ mod_eda_server <- function(id, data_result, report_registry = NULL) {
 
       for (sel_id in c("box_trait", "heat_trait", "cor_trait", "out_trait")) {
         shiny::updateSelectInput(session, sel_id,
-          choices = traits, selected = traits[1])
+          choices = traits, selected = keep_choice(input[[sel_id]], traits))
       }
 
       numeric_cols <- names(db()$data)[vapply(db()$data, is.numeric, logical(1))]
@@ -304,7 +303,7 @@ mod_eda_server <- function(id, data_result, report_registry = NULL) {
       if (length(numeric_traits) == 0) numeric_traits <- numeric_cols
       shiny::updateSelectizeInput(session, "dist_trait",
         choices = numeric_traits,
-        selected = if (length(numeric_traits) > 0) numeric_traits[1] else character(0)
+        selected = keep_choice(input$dist_trait, numeric_traits)
       )
 
       envs <- sort(unique(as.character(db()$data[[db()$env_col]])))
@@ -343,7 +342,7 @@ mod_eda_server <- function(id, data_result, report_registry = NULL) {
     output$download_boxplot <- shiny::downloadHandler(
       filename = function() paste0("boxplot_", input$box_trait, ".png"),
       content  = function(file) {
-        ggplot2::ggsave(file, plot = boxplot_obj(), width = 10, height = 6, dpi = 150, bg = "white")
+        save_ggplot_by_format(boxplot_obj(), file, "PNG", 10, 6, 150)
       }
     )
 
@@ -354,7 +353,7 @@ mod_eda_server <- function(id, data_result, report_registry = NULL) {
       group_by <- shiny::isolate(input$box_group)
       group_col <- shiny::isolate(box_group_col())
       show_points <- shiny::isolate(input$box_points)
-      sig <- make_dataset_signature(db())
+      sig <- bundle_signature(db())
       id <- make_report_item_id("EDA", "plot", trait, paste0("boxplot_", group_by))
 
       register_report_plot(
@@ -616,7 +615,7 @@ mod_eda_server <- function(id, data_result, report_registry = NULL) {
     }
 
     distribution_plot_obj <- analysis_event(input$run_distributions,
-      list(make_dataset_signature(db()), input$dist_trait, input$dist_envs, input$dist_bins,
+      list(bundle_signature(db()), input$dist_trait, input$dist_envs, input$dist_bins,
         input$dist_fill, input$dist_alpha, input$dist_normal, input$dist_normal_linewidth,
         input$dist_mean, input$dist_layout, input$dist_ncol, input$dist_scales, input$dist_strip), {
       req(db(), input$dist_trait)
@@ -663,7 +662,7 @@ mod_eda_server <- function(id, data_result, report_registry = NULL) {
         scales_label = input$dist_scales,
         strip_label = input$dist_strip
       ))
-      sig <- make_dataset_signature(db())
+      sig <- bundle_signature(db())
       trait_label <- paste(traits, collapse = ", ")
       register_report_plot(
         registry = report_registry,
@@ -700,21 +699,17 @@ mod_eda_server <- function(id, data_result, report_registry = NULL) {
     })
 
     # ---- Tab 3: G×E Heatmap ----
-    build_ge_heatmap_gg <- function(current_db, trait, cluster_rows = TRUE, cluster_cols = TRUE) {
-      mat <- as.matrix(pivot_ge_means(current_db$data, current_db$gen_col, current_db$env_col, trait))
-      if (isTRUE(cluster_rows) && nrow(mat) > 1) {
-        mat <- mat[stats::hclust(stats::dist(mat))$order, , drop = FALSE]
-      }
-      if (isTRUE(cluster_cols) && ncol(mat) > 1) {
-        mat <- mat[, stats::hclust(stats::dist(t(mat)))$order, drop = FALSE]
-      }
+    build_ge_heatmap_gg <- function(current_db, trait, cluster_rows = TRUE, cluster_cols = TRUE,
+                                    palette = "meridian") {
+      mat <- ordered_ge_means(current_db$data, current_db$gen_col, current_db$env_col,
+                              trait, cluster_rows, cluster_cols)
       plot_df <- as.data.frame(as.table(mat), stringsAsFactors = FALSE)
       names(plot_df) <- c("Genotype", "Environment", "Value")
       plot_df$Genotype <- factor(plot_df$Genotype, levels = rownames(mat))
       plot_df$Environment <- factor(plot_df$Environment, levels = colnames(mat))
       ggplot2::ggplot(plot_df, ggplot2::aes(x = Environment, y = Genotype, fill = Value)) +
         ggplot2::geom_tile(color = "white", linewidth = 0.2) +
-        scale_fill_meridian_sequential(na.value = "grey90") +
+        ggplot2::scale_fill_gradientn(colours = ge_palette(palette), na.value = "grey90") +
         ggplot2::scale_y_discrete(breaks = heatmap_axis_breaks) +
         ggplot2::labs(title = paste0("GxE Means: ", trait), x = "Environment", y = "Genotype", fill = trait,
           caption = if (nrow(mat) > 40L) paste("All", nrow(mat), "genotypes shown; selected axis labels.") else NULL) +
@@ -754,7 +749,7 @@ mod_eda_server <- function(id, data_result, report_registry = NULL) {
       trait <- shiny::isolate(input$heat_trait)
       cluster_rows <- shiny::isolate(input$heat_cluster_rows)
       cluster_cols <- shiny::isolate(input$heat_cluster_cols)
-      sig <- make_dataset_signature(db())
+      sig <- bundle_signature(db())
       register_report_plot(
         registry = report_registry,
         id = make_report_item_id("EDA", "plot", trait, "gxe_heatmap"),
@@ -763,7 +758,7 @@ mod_eda_server <- function(id, data_result, report_registry = NULL) {
         trait = trait,
         plot_builder = function() {
           if (is.null(db_snapshot)) stop("No dataset is currently loaded.")
-          build_ge_heatmap_gg(db_snapshot, trait, cluster_rows, cluster_cols)
+          build_ge_heatmap_gg(db_snapshot, trait, cluster_rows, cluster_cols, input$heat_palette %||% "meridian")
         },
         metadata = list(plot_family = "gxe_heatmap", dataset_signature = sig)
       )
@@ -804,7 +799,7 @@ mod_eda_server <- function(id, data_result, report_registry = NULL) {
       db_snapshot <- shiny::isolate(data_result$data_bundle())
       trait <- shiny::isolate(input$cor_trait)
       method <- shiny::isolate(input$cor_method)
-      sig <- make_dataset_signature(db())
+      sig <- bundle_signature(db())
       register_report_plot(
         registry = report_registry,
         id = make_report_item_id("EDA", "plot", trait, paste0("env_correlation_", method)),
@@ -866,7 +861,7 @@ mod_eda_server <- function(id, data_result, report_registry = NULL) {
       db_snapshot <- shiny::isolate(data_result$data_bundle())
       trait <- shiny::isolate(input$out_trait)
       method <- shiny::isolate(input$out_method)
-      sig <- make_dataset_signature(db())
+      sig <- bundle_signature(db())
       register_report_plot(
         registry = report_registry,
         id = make_report_item_id("EDA", "plot", trait, paste0("outliers_", method)),
@@ -959,7 +954,7 @@ mod_eda_server <- function(id, data_result, report_registry = NULL) {
     shiny::observeEvent(input$send_grand_report, {
       req(report_registry, grand_summary())
       db_snapshot <- shiny::isolate(data_result$data_bundle())
-      sig <- make_dataset_signature(db())
+      sig <- bundle_signature(db())
       register_report_table(
         registry = report_registry,
         id = make_report_item_id("EDA", "table", "all_traits", "grand_summary"),
@@ -978,7 +973,7 @@ mod_eda_server <- function(id, data_result, report_registry = NULL) {
     shiny::observeEvent(input$send_env_report, {
       req(report_registry, env_summary())
       db_snapshot <- shiny::isolate(data_result$data_bundle())
-      sig <- make_dataset_signature(db())
+      sig <- bundle_signature(db())
       register_report_table(
         registry = report_registry,
         id = make_report_item_id("EDA", "table", "all_traits", "environment_summary"),

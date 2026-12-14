@@ -6,7 +6,7 @@ plot_export_controls_ui <- function(ns, prefix = "plt") {
   shiny::tagList(
     shiny::tags$h6("Typography"),
     shiny::selectInput(ns(paste0(prefix, "_font_family")), "Font Family",
-      choices = c("Arial", "Helvetica", "sans", "serif", "mono", "Times New Roman"), selected = "Arial"),
+      choices = c("Arial", "Helvetica", "sans", "serif", "mono", "Times New Roman"), selected = "sans"),
     shiny::numericInput(ns(paste0(prefix, "_base_size")), "Base Font Size", value = 6.5, min = 5, step = 0.5),
     shiny::numericInput(ns(paste0(prefix, "_axis_title_size")), "Axis Title Font Size", value = 6.5, min = 5, step = 0.5),
     shiny::numericInput(ns(paste0(prefix, "_axis_text_size")), "Axis Text Font Size", value = 6, min = 5, step = 0.5),
@@ -34,7 +34,7 @@ plot_export_controls_ui <- function(ns, prefix = "plt") {
     shiny::tags$hr(),
     shiny::tags$h6("Theme & Aesthetics"),
     shiny::selectInput(ns(paste0(prefix, "_theme_name")), "Base Theme",
-      choices = c("theme_nature", "theme_classic", "theme_bw", "theme_minimal", "theme_void", "theme_pubr"),
+      choices = c("theme_nature", "theme_classic", "theme_bw", "theme_minimal", "theme_void"),
       selected = "theme_nature"),
     shiny::textInput(ns(paste0(prefix, "_geno_color")), "Genotype Color", value = meridian_nature_color("signal_blue")),
     shiny::textInput(ns(paste0(prefix, "_env_color")), "Environment Color", value = meridian_nature_color("accent_orange")),
@@ -171,7 +171,7 @@ mod_reports_ui <- function(id) {
         shiny::checkboxInput(ns("comp_shared_theme"), "Apply Shared Theme", value = TRUE),
         shiny::selectInput(ns("comp_shared_theme_name"), "Shared Theme",
           choices = c("theme_nature", "theme_classic", "theme_bw", "theme_minimal", "theme_void"), selected = "theme_nature"),
-        shiny::selectInput(ns("comp_shared_font"), "Shared Font", choices = c("Arial", "Helvetica", "sans", "serif", "mono"), selected = "Arial"),
+        shiny::selectInput(ns("comp_shared_font"), "Shared Font", choices = c("Arial", "Helvetica", "sans", "serif", "mono"), selected = "sans"),
         shiny::numericInput(ns("comp_shared_base"), "Shared Base Size", value = 6.5, min = 5),
         shiny::selectInput(ns("comp_shared_legend"), "Shared Legend Position",
           choices = c("right", "bottom", "top", "left", "none"), selected = "right"),
@@ -235,8 +235,7 @@ mod_reports_ui <- function(id) {
   )
 }
 
-mod_reports_server <- function(id, data_result, anova_result = NULL, stab_result = NULL,
-                               adapt_result = NULL, plot_registry = NULL) {
+mod_reports_server <- function(id, data_result, plot_registry = NULL) {
   shiny::moduleServer(id, function(input, output, session) {
     ns <- session$ns
 
@@ -248,19 +247,6 @@ mod_reports_server <- function(id, data_result, anova_result = NULL, stab_result
       req(data_result$data_bundle())
       data_result$data_bundle()
     })
-    anova_res <- shiny::reactive({
-      if (is.null(anova_result) || is.null(anova_result$anova_results)) return(NULL)
-      anova_result$anova_results()
-    })
-    stab_res <- shiny::reactive({
-      if (is.null(stab_result) || is.null(stab_result$stab_results)) return(NULL)
-      stab_result$stab_results()
-    })
-    adapt_res <- shiny::reactive({
-      if (is.null(adapt_result) || is.null(adapt_result$adapt_results)) return(NULL)
-      adapt_result$adapt_results()
-    })
-
     observeEvent(input$plt_dpi150, shiny::updateNumericInput(session, "plt_dpi", value = 150))
     observeEvent(input$plt_dpi300, shiny::updateNumericInput(session, "plt_dpi", value = 300))
     observeEvent(input$plt_dpi600, shiny::updateNumericInput(session, "plt_dpi", value = 600))
@@ -308,7 +294,7 @@ mod_reports_server <- function(id, data_result, anova_result = NULL, stab_result
     registry_items <- shiny::reactive(get_report_registry_items(plot_registry))
     registry_plot_items <- shiny::reactive(get_report_plot_items(plot_registry))
     registry_table_items <- shiny::reactive(get_report_table_items(plot_registry))
-    current_dataset_signature <- shiny::reactive(make_dataset_signature(db()))
+    current_dataset_signature <- shiny::reactive(bundle_signature(db()))
 
     plot_choices <- shiny::reactive({
       items <- registry_plot_items()

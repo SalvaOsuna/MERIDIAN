@@ -1,5 +1,3 @@
-Sys.setenv(LC_ALL = "C", LANG = "C")
-.libPaths(c(normalizePath(".local-library", mustWork = FALSE), .libPaths()))
 pkgload::load_all(".", quiet = TRUE)
 d <- read.csv(app_sys("extdata/example_phenotypic.csv"))
 traits <- c("GrainYield", "PlantHeight", "DaysToFlowering", "TKW")

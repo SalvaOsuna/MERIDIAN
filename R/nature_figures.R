@@ -32,7 +32,7 @@ meridian_nature_discrete <- function(n) {
   grDevices::colorRampPalette(base)(n)
 }
 
-theme_meridian_nature <- function(base_size = 6.5, base_family = "Arial",
+theme_meridian_nature <- function(base_size = 6.5, base_family = "sans",
                                   show_grid = FALSE) {
   ggplot2::theme_classic(base_size = base_size, base_family = base_family) +
     ggplot2::theme(
@@ -58,7 +58,7 @@ theme_meridian_nature <- function(base_size = 6.5, base_family = "Arial",
     )
 }
 
-theme_meridian_nature_map <- function(base_size = 6.5, base_family = "Arial") {
+theme_meridian_nature_map <- function(base_size = 6.5, base_family = "sans") {
   theme_meridian_nature(base_size = base_size, base_family = base_family) +
     ggplot2::theme(
       panel.grid = ggplot2::element_blank(),
@@ -70,7 +70,6 @@ theme_meridian_nature_map <- function(base_size = 6.5, base_family = "Arial") {
 scale_fill_meridian_discrete <- function(..., name = ggplot2::waiver()) {
   ggplot2::discrete_scale(
     aesthetics = "fill",
-    scale_name = "meridian_nature",
     palette = meridian_nature_discrete,
     name = name,
     ...
@@ -80,7 +79,6 @@ scale_fill_meridian_discrete <- function(..., name = ggplot2::waiver()) {
 scale_color_meridian_discrete <- function(..., name = ggplot2::waiver()) {
   ggplot2::discrete_scale(
     aesthetics = "colour",
-    scale_name = "meridian_nature",
     palette = meridian_nature_discrete,
     name = name,
     ...

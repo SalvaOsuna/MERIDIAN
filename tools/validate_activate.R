@@ -1,5 +1,3 @@
-Sys.setenv(LC_ALL = "C", LANG = "C")
-.libPaths(c(normalizePath(".local-library", mustWork = FALSE), .libPaths()))
 pkgload::load_all(".", quiet = TRUE)
 args <- commandArgs(trailingOnly = TRUE)
 stopifnot(length(args) >= 1L)

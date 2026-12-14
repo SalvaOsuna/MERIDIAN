@@ -70,3 +70,21 @@ test_that("example data complete every statistical Shiny module", {
     for (name in c("mega_env", "fw", "env_pca", "env_cor")) expect_false(is.null(result[[name]]), info = name)
   })
 })
+
+test_that("incomplete heatmaps keep the data and fall back to input order without overlap", {
+  d <- data.frame(gen = c("G1", "G2", "G3"), env = c("A", "B", "A"), y = c(2, 3, 1))
+  mat <- ordered_ge_means(d, "gen", "env", "y")
+  expect_equal(rownames(mat), d$gen)
+  expect_equal(sum(is.na(mat)), 3L)
+  for (palette in c("viridis", "plasma", "inferno", "Blues", "YlOrRd", "meridian"))
+    expect_length(ge_palette(palette), 256L)
+  expect_equal(keep_choice("Height", c("Yield", "Height")), "Height")
+  expect_equal(keep_choice("Other", c("Yield", "Height")), "Yield")
+})
+
+test_that("each declared augmented check has within-environment replication", {
+  d <- balanced_fixture()
+  d <- d[d$gen == "G01" | d$rep == 1, ]
+  expect_error(prepare_model_data(d, "gen", "env", "rep", "y",
+    design_type = "Augmented", augmented_checks = c("G01", "G02")), "Each selected check")
+})

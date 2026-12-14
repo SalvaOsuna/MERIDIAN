@@ -6,7 +6,7 @@
 #'
 #' @return A Shiny application object.
 #' @examples
-#' \dontrun{
+#' if (interactive()) {
 #' MERIDIAN::run_app()
 #' }
 #' @export

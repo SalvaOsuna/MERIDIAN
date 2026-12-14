@@ -1,4 +1,4 @@
-# MERIDIAN <img src="man/figures/meridian-mark.png" class="logo" align="right" width="100" style="width:100px;height:auto;" alt="MERIDIAN logo"/>
+# MERIDIAN <img src="inst/app/www/logo.png" class="logo" align="right" width="100" style="width:100px;height:auto;" alt="MERIDIAN logo"/>
 
 `MERIDIAN` (**M**ulti-**E**nvironment **R**esearch **I**ntegration: **D**ata **I**ntelligence & **A**gronomic **N**etworks) is a comprehensive **R Shiny** application for Multi-Environment Trial (MET) phenotypic data analysis. It is packaged with the `golem` framework so it can be installed, documented, tested, and launched like a regular R package.
 
@@ -83,7 +83,7 @@ MERIDIAN uses a session-level Report Registry to connect the analysis modules wi
 5. Combine two or more registered ggplot-compatible plots in the Patchwork composer.
 6. Export individual plots, composed figures, tables, or a full report.
 
-The registry stores immutable snapshots of the selected tables and static plots. Recalculating an analysis cannot silently change a saved item. Changes to data values, column mappings, design or environmental covariates invalidate live analyses and clear the registry. Changes to trait or model settings require rerunning the affected analysis. Downloads always apply the current export settings, even when the preview has not been refreshed.
+The registry stores immutable snapshots of the selected tables and static plots. Recalculating an analysis cannot silently change a saved item. Changes to data values, analysis column mappings, design or environmental covariates invalidate live analyses and clear the registry. Changes to trait or model settings require rerunning the affected analysis. Downloads always apply the current export settings, even when the preview has not been refreshed.
 
 ## Installation
 
@@ -170,10 +170,11 @@ pak::pkg_install("SalvaOsuna/MERIDIAN", upgrade = TRUE)
 MERIDIAN::run_app()
 ```
 
-The bundled example works without internet access. Uploaded environmental data
-with coordinates and planting/harvest dates can retrieve daily weather from
-NASA POWER; if retrieval fails, the original uploaded covariates remain available.
-The interface uses a system font fallback when Google Fonts cannot be reached.
+The example and interface use local data and system fonts. To download weather,
+install `nasapower` with `install.packages("nasapower")`. Open **Overview →
+Environmental Data** and choose **Fetch NASA POWER weather** to send site
+coordinates and date ranges. If a request fails, MERIDIAN keeps the uploaded
+covariates. Changes to stage inputs invalidate the corresponding weather results.
 
 ### Setup For Local Development
 
@@ -243,7 +244,7 @@ MERIDIAN includes C++ kernels for GxE aggregation, grouped summaries, outlier de
 
 Mixed models use lme4's fitting engine; the package's custom C++ kernels do not replace REML optimization. Large fixed-effect ANOVAs use equivalent fits within each environment, with a general-model fallback when cell means are not estimable. Recent analyses are cached within each session (two per module); changing the selection direction only reorders predictions.
 
-On a simulated 100-genotype × 4-environment × 20-replicate dataset with nine traits and 1% missing values, one-trait ANOVA fell from 9.38 to 0.68 seconds, and G×E aggregation plus plot-error estimation from 1.55 to 0.25 seconds on the development machine. These are indicative single-run timings, not guaranteed runtimes. See `docs/reviews/performance_2026-09-08.md` for scope and validation.
+On a simulated 100-genotype × 4-environment × 20-replicate dataset with nine traits and 1% missing values, one-trait ANOVA fell from 9.38 to 0.68 seconds, and G×E aggregation plus plot-error estimation from 1.55 to 0.25 seconds on the development machine. These are indicative single-run timings, not guaranteed runtimes. See `tools/benchmark_models.R` for the simulated design.
 
 ## Statistical scope
 
@@ -270,17 +271,10 @@ The tests cover statistical invariance, native/R agreement, missing cells, inval
 
 ## Deployment
 
-### Local
-
-```r
-MERIDIAN::run_app()
-```
-
-### shinyapps.io
-
-```r
-rsconnect::deployApp(appDir = system.file("app", package = "MERIDIAN"))
-```
+Deploy a small launcher directory containing an `app.R` file with
+`MERIDIAN::run_app()`. Install MERIDIAN from GitHub before deploying so
+`rsconnect` can recover the package source. The installed `app` directory
+contains static assets only.
 
 ## Notes
 
@@ -293,7 +287,7 @@ rsconnect::deployApp(appDir = system.file("app", package = "MERIDIAN"))
 ## Tech Stack
 
 - **UI framework:** bslib / Bootstrap 5
-- **Visualization:** ggplot2, plotly, heatmaply, patchwork
+- **Visualization:** ggplot2, plotly, patchwork, ragg
 - **Data handling:** dplyr, tidyr, readr, readxl
 - **Statistical analysis:** metan, lme4, emmeans, SpATS
 - **Reports and export:** rmarkdown, knitr, openxlsx, svglite, pagedown
@@ -301,7 +295,7 @@ rsconnect::deployApp(appDir = system.file("app", package = "MERIDIAN"))
 
 ## Author
 
-**SalvaOsuna**
+**Salva Osuna**
 
 ## License
 

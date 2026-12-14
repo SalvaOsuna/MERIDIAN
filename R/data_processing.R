@@ -10,13 +10,11 @@
 #' @param filename Original filename, used to recognize uploaded Excel files
 #' @return Data frame. Recognized spreadsheet error cells in otherwise numeric
 #' columns become NA and are recorded in the import_issues attribute.
+#' @noRd
 read_met_file <- function(path, sep = ",", header = TRUE, filename = path) {
   ext <- tolower(tools::file_ext(filename))
 
   if (ext %in% c("xlsx", "xls")) {
-    if (!requireNamespace("readxl", quietly = TRUE)) {
-      stop("Reading Excel files requires the optional package 'readxl'.", call. = FALSE)
-    }
     df <- readxl::read_excel(path, col_names = header)
   } else {
     df <- readr::read_delim(
@@ -24,6 +22,7 @@ read_met_file <- function(path, sep = ",", header = TRUE, filename = path) {
       delim       = sep,
       col_names   = header,
       guess_max   = 1000000,
+      num_threads = 1L,
       show_col_types = FALSE,
       locale      = readr::locale(encoding = "UTF-8")
     )
@@ -54,32 +53,16 @@ read_met_file <- function(path, sep = ",", header = TRUE, filename = path) {
 #' Compute missing value summary per column
 #' @param df Data frame
 #' @return Tibble with Column, N_Missing, Pct_Missing
+#' @noRd
 compute_missing_summary <- function(df) {
+  counts <- vapply(df, function(x) sum(is.na(x)), integer(1))
   tibble::tibble(
     Column     = names(df),
-    N_Missing  = sapply(df, function(x) sum(is.na(x))),
-    Pct_Missing = round(100 * sapply(df, function(x) sum(is.na(x))) / nrow(df), 1),
+    N_Missing  = counts,
+    Pct_Missing = round(100 * counts / nrow(df), 1),
     Type       = sapply(df, function(x) class(x)[1])
   ) |>
     dplyr::arrange(dplyr::desc(N_Missing))
-}
-
-
-#' Check for duplicate entries in the data
-#' @param df Data frame
-#' @param gen_col Genotype column name
-#' @param env_col Environment column name
-#' @param rep_col Replicate column name
-#' @return Data frame of duplicated rows (empty if none)
-compute_duplicate_check <- function(df, gen_col, env_col, rep_col) {
-  dup <- df |>
-    dplyr::group_by(
-      dplyr::across(dplyr::all_of(c(gen_col, env_col, rep_col)))
-    ) |>
-    dplyr::filter(dplyr::n() > 1) |>
-    dplyr::ungroup()
-
-  dup
 }
 
 
@@ -87,6 +70,7 @@ compute_duplicate_check <- function(df, gen_col, env_col, rep_col) {
 #' @param df Data frame
 #' @param traits Character vector of trait column names
 #' @return Tibble with Trait, N, Mean, SD, Min, Max, CV%
+#' @noRd
 compute_grand_summary <- function(df, traits) {
   results <- lapply(traits, function(trait) {
     x <- df[[trait]]
@@ -110,6 +94,7 @@ compute_grand_summary <- function(df, traits) {
 #' @param env_col Environment column
 #' @param trait Trait column
 #' @return Wide data frame (rows = genotypes, cols = environments)
+#' @noRd
 pivot_ge_means <- function(df, gen_col, env_col, trait) {
   df |>
     dplyr::group_by(.data[[gen_col]], .data[[env_col]]) |>

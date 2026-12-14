@@ -354,7 +354,6 @@ mod_stability_server <- function(id, data_result, report_registry = NULL) {
     ns <- session$ns
 
     db <- shiny::reactive({
-      req(data_result$data_bundle())
       require_valid_bundle(data_result$data_bundle())
     })
 
@@ -362,11 +361,11 @@ mod_stability_server <- function(id, data_result, report_registry = NULL) {
       traits <- db()$traits
       req(traits, length(traits) > 0)
       shiny::updateSelectInput(session, "trait",
-        choices = traits, selected = traits[1])
+        choices = traits, selected = keep_choice(input$trait, traits))
     })
 
     # ---- Run all stability analyses on button click ----
-    stab_results <- analysis_event(input$run_stability, list(make_dataset_signature(db()), input$trait, input$ammi_n_axes), {
+    stab_results <- analysis_event(input$run_stability, list(bundle_signature(db()), input$trait, input$ammi_n_axes), {
       req(db(), input$trait)
       shiny::withProgress(message = "Running Stability Analyses...", value = 0, {
 
@@ -378,10 +377,14 @@ mod_stability_server <- function(id, data_result, report_registry = NULL) {
           session
         )
 
-        # Native AMMI (ammi.R)
+        # AMMI and GGE use all observed levels, independently of the classical subset.
+        ge_input <- safe_analysis(
+          prepare_gge_data(db()$data, db()$gen_col, db()$env_col, input$trait), session
+        )
         shiny::incProgress(0.20, detail = "AMMI analysis (native SVD)")
         ammi_res <- safe_analysis(
-          run_ammi(
+          if (!is.null(ge_input)) run_ammi(
+            input = ge_input,
             data   = db()$data,
             gen    = db()$gen_col,
             env    = db()$env_col,
@@ -392,10 +395,9 @@ mod_stability_server <- function(id, data_result, report_registry = NULL) {
           session
         )
 
-        # GGE (metan) — use pre-prepared data
         shiny::incProgress(0.15, detail = "GGE biplot")
         gge_res <- safe_analysis(
-          run_gge_fast(db()$data, db()$gen_col, db()$env_col, input$trait),
+          if (!is.null(ge_input)) run_gge_fast(db()$data, db()$gen_col, db()$env_col, input$trait, ge_input),
           session
         )
         if (!is.null(gge_res$n_imputed) && gge_res$n_imputed > 0) {
@@ -412,35 +414,36 @@ mod_stability_server <- function(id, data_result, report_registry = NULL) {
         # Native stability kernels share one precomputed GxE matrix
         shiny::incProgress(0.05, detail = "Precomputing GxE matrices")
         ge_cache <- safe_analysis(
-          build_ge_matrices(df_prepared, db()$gen_col, db()$env_col, input$trait, db()$rep_col, db()$block_col),
+          if (!is.null(df_prepared)) build_ge_matrices(df_prepared, db()$gen_col, db()$env_col, input$trait, db()$rep_col, db()$block_col),
           session
         )
 
         # Eberhart-Russell (native fast)
         shiny::incProgress(0.10, detail = "Eberhart-Russell")
         er_res <- safe_analysis(
-          list(model = NULL, params = compute_er_table_fast(ge_cache)),
+          if (!is.null(ge_cache)) list(model = NULL, params = compute_er_table_fast(ge_cache)),
           session
         )
 
         # Wricke (native fast)
         shiny::incProgress(0.10, detail = "Wricke ecovalence")
         wricke_res <- safe_analysis(
-          list(model = NULL, params = compute_wricke_table_fast(ge_cache)),
+          if (!is.null(ge_cache)) list(model = NULL, params = compute_wricke_table_fast(ge_cache)),
           session
         )
 
         # Shukla (native fast)
         shiny::incProgress(0.10, detail = "Shukla variance")
         shukla_res <- safe_analysis(
-          list(model = NULL, params = compute_shukla_table_fast(ge_cache)),
+          if (!is.null(ge_cache)) list(model = NULL, params = compute_shukla_table_fast(ge_cache, wricke_res$params$Wi)),
           session
         )
 
         # Combined stability table (native fast)
         shiny::incProgress(0.15, detail = "Combined stability stats")
         all_res <- safe_analysis(
-          combine_stability_from_ge(ge_cache),
+          if (!is.null(er_res) && !is.null(wricke_res) && !is.null(shukla_res))
+            combine_stability_from_ge(ge_cache, er_res$params, wricke_res$params, shukla_res$params),
           session
         )
 
@@ -575,7 +578,7 @@ mod_stability_server <- function(id, data_result, report_registry = NULL) {
     output$gge_biplot <- plotly::renderPlotly({
       req(stab_results(), stab_results()$gge)
       tryCatch({
-        gge_type <- as.integer(input$gge_type)
+        gge_type <- as.integer(input$gge_type %||% 2L)
         plot_gge_custom(stab_results()$gge$model,
                         trait = stab_results()$trait,
                         biplot_type = gge_type)
@@ -709,7 +712,7 @@ mod_stability_server <- function(id, data_result, report_registry = NULL) {
       req(report_registry, stab_results())
       res_snapshot <- shiny::isolate(stab_results())
       trait <- res_snapshot$trait
-      sig <- make_dataset_signature(db())
+      sig <- bundle_signature(db())
       register_report_plot(
         registry = report_registry,
         id = make_report_item_id("Stability", "plot", trait, name),
@@ -728,7 +731,7 @@ mod_stability_server <- function(id, data_result, report_registry = NULL) {
       req(report_registry, stab_results())
       res_snapshot <- shiny::isolate(stab_results())
       trait <- res_snapshot$trait
-      sig <- make_dataset_signature(db())
+      sig <- bundle_signature(db())
       register_report_table(
         registry = report_registry,
         id = make_report_item_id("Stability", "table", trait, name),
@@ -840,10 +843,10 @@ mod_stability_server <- function(id, data_result, report_registry = NULL) {
         Level = as.character(c(info$observed_rows, info$retained_rows, info$missing_trait_rows, res$gge$n_imputed)))
       register_report_table(report_registry, make_report_item_id("Stability", "table", res$trait, "processing"),
         paste("Stability processing -", res$trait), "Stability Analysis", res$trait, frozen_builder(rbind(summary, info$excluded)),
-        list(dataset_signature = make_dataset_signature(db()), imputation = res$gge$method))
+        list(dataset_signature = bundle_signature(db()), imputation = res$gge$method))
       if (res$gge$n_imputed > 0) register_report_table(report_registry,
         make_report_item_id("Stability", "table", res$trait, "imputed_cells"), paste("Imputed cells -", res$trait),
-        "Stability Analysis", res$trait, frozen_builder(res$gge$imputed_cells), list(dataset_signature = make_dataset_signature(db())))
+        "Stability Analysis", res$trait, frozen_builder(res$gge$imputed_cells), list(dataset_signature = bundle_signature(db())))
     })
     # ---- Return ----
     return(list(

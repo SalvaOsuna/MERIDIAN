@@ -1,5 +1,13 @@
 name: R-CMD-check
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: r-check-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   install-smoke:
     name: Installed app (${{ matrix.os }})
@@ -11,7 +19,7 @@ jobs:
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: r-lib/actions/setup-r@v2
         with:
           use-public-rspm: true
@@ -25,25 +33,32 @@ jobs:
       - name: Verify installed app and static assets over HTTP
         run: Rscript tools/smoke_installed_app.R
   check:
-    name: Package check (${{ matrix.os }})
+    name: Package check (${{ matrix.os }}, R ${{ matrix.r }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+        r: [release]
+        include:
+          - os: ubuntu-latest
+            r: devel
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: r-lib/actions/setup-r@v2
         with:
+          r-version: ${{ matrix.r }}
           use-public-rspm: true
       - uses: r-lib/actions/setup-pandoc@v2
+      - uses: r-lib/actions/setup-tinytex@v2
+        if: matrix.r == 'devel'
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           extra-packages: any::rcmdcheck
           needs: check
       - uses: r-lib/actions/check-r-package@v2
         with:
-          args: 'c("--no-manual")'
+          args: ${{ matrix.r == 'devel' && 'c("--as-cran")' || 'c("--as-cran", "--no-manual")' }}
           error-on: '"warning"'

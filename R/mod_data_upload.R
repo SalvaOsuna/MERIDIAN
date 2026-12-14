@@ -9,6 +9,15 @@
 # ---------------------------------------------------------------------------
 mod_data_upload_ui <- function(id) {
   ns <- shiny::NS(id)
+  csv_separator <- function(upload, id, label) {
+    shiny::conditionalPanel(
+      condition = paste0("output.", upload, "_csv"),
+      ns = ns,
+      shiny::selectInput(ns(id), label, choices = c(
+        "Comma (,)" = ",", "Semicolon (;)" = ";", "Tab" = "\t", "Space" = " "
+      ))
+    )
+  }
 
   bslib::layout_sidebar(
     fillable = FALSE,
@@ -35,33 +44,9 @@ mod_data_upload_ui <- function(id) {
         placeholder = "e.g., example_envdata.csv"
       ),
 
-      # CSV options (conditional for phenotypic data)
-      shiny::conditionalPanel(
-        condition = sprintf(
-          "input['%s'] != null && (input['%s'].name.endsWith('.csv') || input['%s'].name.endsWith('.CSV'))",
-          ns("file_upload"), ns("file_upload"), ns("file_upload")
-        ),
-        shiny::selectInput(
-          ns("csv_sep"), LABELS$m1_separator,
-          choices  = c("Comma (,)" = ",", "Semicolon (;)" = ";",
-                       "Tab" = "\t", "Space" = " "),
-          selected = ","
-        )
-      ),
-
-      # CSV options (conditional for env data)
-      shiny::conditionalPanel(
-        condition = sprintf(
-          "input['%s'] != null && (input['%s'].name.endsWith('.csv') || input['%s'].name.endsWith('.CSV'))",
-          ns("file_env_upload"), ns("file_env_upload"), ns("file_env_upload")
-        ),
-        shiny::selectInput(
-          ns("csv_sep_env"), "Env. Data Separator",
-          choices  = c("Comma (,)" = ",", "Semicolon (;)" = ";",
-                       "Tab" = "\t", "Space" = " "),
-          selected = ","
-        )
-      ),
+      # Keep separator controls available even when CSV parsing initially fails.
+      csv_separator("file_upload", "csv_sep", LABELS$m1_separator),
+      csv_separator("file_env_upload", "csv_sep_env", "Environmental Data Separator"),
 
       shiny::checkboxInput(ns("header"), LABELS$m1_header, value = TRUE),
 
@@ -80,7 +65,8 @@ mod_data_upload_ui <- function(id) {
         selected = "Auto"
       ),
       shiny::conditionalPanel(
-        condition = sprintf("input['%s'] == 'Augmented'", ns("design_manual")),
+        condition = "input.design_manual === 'Augmented' || (input.design_manual === 'Auto' && output.design_type === 'Augmented')",
+        ns = ns,
         shinyWidgets::pickerInput(
           ns("aug_checks"),
           "Control Checks (Genotypes)",
@@ -205,7 +191,11 @@ mod_data_upload_ui <- function(id) {
       ),
       bslib::nav_panel(
         "Environmental Data",
-        shiny::tagList(shiny::icon("leaf"), " Environmental Covariates"),
+        shiny::tags$p("Optional. Fetching weather sends site coordinates and date ranges to NASA POWER. ",
+                      "Uploaded covariates are used until you request weather."),
+        shiny::actionButton(ns("fetch_weather"), "Fetch NASA POWER weather",
+                            icon = shiny::icon("cloud-sun"), class = "btn-outline-primary mb-2"),
+        shiny::textOutput(ns("weather_status")),
         shiny::div(style = "min-height: 420px;",
           shinycssloaders::withSpinner(
             DT::dataTableOutput(ns("env_data_table")),
@@ -284,182 +274,92 @@ mod_data_upload_server <- function(id) {
   shiny::moduleServer(id, function(input, output, session) {
     ns <- session$ns
 
-    # ---- Reactive: Raw uploaded data ----
-    source_data <- shiny::reactive({
-      # Check for uploaded file or example data flag
-      if (!is.null(input$file_upload)) {
-        tryCatch({
-          read_met_file(
-            path   = input$file_upload$datapath,
-            filename = input$file_upload$name,
-            sep    = input$csv_sep,
-            header = input$header
-          )
-        }, error = function(e) {
-          shiny::showNotification(
-            paste("Error reading phenotypic data file:", e$message),
-            type = "error",
-            duration = 10
-          )
-          NULL
-        })
-      } else if (isTRUE(example_loaded())) {
-        tryCatch({
-          read_met_file(
-            path   = app_sys("extdata", "example_phenotypic.csv"),
-            sep    = ",",
-            header = TRUE
-          )
-        }, error = function(e) {
-          shiny::showNotification(
-            paste("Error reading example phenotypic data:", e$message),
-            type = "error",
-            duration = 10
-          )
-          NULL
-        })
-      } else {
-        NULL
-      }
-    })
-
-    data_edits <- shiny::reactiveVal(NULL)
-    shiny::observeEvent(source_data(), data_edits(NULL), ignoreNULL = FALSE)
-    raw_data <- shiny::reactive(data_edits() %||% source_data())
-
-    # ---- Reactive: Raw environmental data ----
-    raw_env_data <- shiny::reactive({
-      if (!is.null(input$file_env_upload)) {
-        tryCatch({
-          read_met_file(
-            path   = input$file_env_upload$datapath,
-            filename = input$file_env_upload$name,
-            sep    = input$csv_sep_env,
-            header = input$header
-          )
-        }, error = function(e) {
-          shiny::showNotification(
-            paste("Error reading environmental data file:", e$message),
-            type = "error",
-            duration = 10
-          )
-          NULL
-        })
-      } else if (isTRUE(example_loaded()) && is.null(input$file_upload)) {
-        tryCatch({
-          read_met_file(
-            path   = app_sys("extdata", "example_envdata.csv"),
-            sep    = ",",
-            header = TRUE
-          )
-        }, error = function(e) {
-          shiny::showNotification(
-            paste("Error reading example environmental data:", e$message),
-            type = "error",
-            duration = 10
-          )
-          NULL
-        })
-      } else {
-        NULL
-      }
-    })
-
-    # ---- Reactive: Example data flag ----
+    is_csv <- function(file) !is.null(file) && tolower(tools::file_ext(file$name)) == "csv"
+    output$file_upload_csv <- shiny::reactive(is_csv(input$file_upload))
+    output$file_env_upload_csv <- shiny::reactive(is_csv(input$file_env_upload))
+    shiny::outputOptions(output, "file_upload_csv", suspendWhenHidden = FALSE)
+    shiny::outputOptions(output, "file_env_upload_csv", suspendWhenHidden = FALSE)
     example_loaded <- shiny::reactiveVal(FALSE)
-
-    # ---- Reactive: Processed environmental data with weather indices ----
-    processed_env_data <- shiny::reactive({
-      raw_env <- raw_env_data()
-      if (is.null(raw_env)) return(NULL)
-      # The bundled example includes covariates so it works without NASA access.
-      if (isTRUE(example_loaded()) && is.null(input$file_env_upload)) return(raw_env)
-
-      v_env <- validate_environmental_data(raw_env)
-      if (!v_env$valid) {
-        shiny::showNotification(
-          paste("Environmental Data validation failed:", paste(v_env$errors, collapse = "; ")),
-          type = "error",
-          duration = 10
-        )
-        return(NULL)
-      }
-
-      if (length(v_env$warnings) > 0) {
-        lapply(v_env$warnings, function(w) {
-          shiny::showNotification(w, type = "warning", duration = 8)
-        })
-      }
-
-      col_names <- names(raw_env)
-      lat_col  <- col_names[grep("^lat", col_names, ignore.case = TRUE)][1]
-      lon_col  <- col_names[grep("^lon", col_names, ignore.case = TRUE)][1]
-      pdate_col <- col_names[grep("plant", col_names, ignore.case = TRUE)][1]
-      hdate_col <- col_names[grep("harvest", col_names, ignore.case = TRUE)][1]
-
-      if (is.na(lat_col) || is.na(lon_col) || is.na(pdate_col) || is.na(hdate_col)) {
-        return(raw_env)
-      }
-
-      res <- tryCatch({
-        shiny::withProgress(
-          message = "Fetching NASA POWER daily weather...",
-          value = 0,
-          {
-            dtf_means <- NULL
-            dtm_means <- NULL
-            pheno_df <- raw_data()
-            pheno_env_col <- input$col_env
-
-            if (!is.null(pheno_df) && !is.null(pheno_env_col) && pheno_env_col %in% names(pheno_df)) {
-              flowering_col <- input$col_pheno_flowering
-              maturity_col <- input$col_pheno_maturity
-
-              if (!is.null(flowering_col) && flowering_col != "" && flowering_col %in% names(pheno_df)) {
-                dtf_vals <- suppressWarnings(as.numeric(pheno_df[[flowering_col]]))
-                if (any(!is.na(dtf_vals))) {
-                  dtf_agg <- stats::aggregate(
-                    dtf_vals,
-                    by = list(Env = pheno_df[[pheno_env_col]]),
-                    FUN = mean,
-                    na.rm = TRUE
-                  )
-                  dtf_means <- stats::setNames(dtf_agg$x, as.character(dtf_agg$Env))
-                }
-              }
-
-              if (!is.null(maturity_col) && maturity_col != "" && maturity_col %in% names(pheno_df)) {
-                dtm_vals <- suppressWarnings(as.numeric(pheno_df[[maturity_col]]))
-                if (any(!is.na(dtm_vals))) {
-                  dtm_agg <- stats::aggregate(
-                    dtm_vals,
-                    by = list(Env = pheno_df[[pheno_env_col]]),
-                    FUN = mean,
-                    na.rm = TRUE
-                  )
-                  dtm_means <- stats::setNames(dtm_agg$x, as.character(dtm_agg$Env))
-                }
-              }
-            }
-
-            process_environmental_covariates(
-              raw_env,
-              dtf_means = dtf_means,
-              dtm_means = dtm_means,
-              session = session
-            )
-          }
-        )
+    read_source <- function(upload, sep, example, use_example, label) {
+      tryCatch({
+        if (!is.null(upload)) {
+          read_met_file(upload$datapath, sep, input$header, upload$name)
+        } else if (use_example) {
+          read_met_file(app_sys("extdata", example))
+        }
       }, error = function(e) {
-        shiny::showNotification(
-          paste("NASA POWER weather retrieval is currently unavailable. Using the uploaded environmental data:", e$message),
-          type = "warning",
-          duration = 10
-        )
-        raw_env
+        shiny::showNotification(paste("Error reading", label, "data:", conditionMessage(e)),
+                                type = "error", duration = 10)
+        NULL
       })
+    }
+    source_data <- shiny::reactive({
+      read_source(input$file_upload, input$csv_sep, "example_phenotypic.csv",
+                  example_loaded(), "phenotypic")
+    })
+    data_edits <- shiny::reactiveVal(NULL)
+    shiny::observeEvent(source_data(), data_edits(NULL), ignoreNULL = FALSE, priority = 100)
+    raw_data <- shiny::reactive(data_edits() %||% source_data())
+    raw_env_data <- shiny::reactive({
+      read_source(input$file_env_upload, input$csv_sep_env, "example_envdata.csv",
+                  example_loaded() && is.null(input$file_upload), "environmental")
+    })
 
-      res
+    validated_env <- shiny::reactive({
+      env <- raw_env_data()
+      if (is.null(env)) return(NULL)
+      check <- validate_environmental_data(env)
+      for (msg in check$errors) shiny::showNotification(msg, type = "error", duration = 10)
+      for (msg in check$warnings) shiny::showNotification(msg, type = "warning", duration = 8)
+      if (check$valid) env else NULL
+    })
+
+    # The request is keyed only by the environmental file and relevant stage means.
+    weather_inputs <- shiny::reactive({
+      env <- validated_env()
+      if (is.null(env) || anyNA(environment_columns(env))) return(NULL)
+      stage_means <- function(column) {
+        if (!length(column) || !nzchar(column)) return(NULL)
+        df <- raw_data()
+        key <- input$col_env
+        if (!length(key) || !all(c(key, column) %in% names(df)) || !is.numeric(df[[column]])) return(NULL)
+        values <- tapply(df[[column]], df[[key]], mean, na.rm = TRUE)
+        stats::setNames(as.numeric(values), names(values))
+      }
+      list(env_data = env, dtf_means = stage_means(input$col_pheno_flowering),
+           dtm_means = stage_means(input$col_pheno_maturity))
+    })
+    weather_result <- shiny::reactiveVal(NULL)
+    shiny::observeEvent(input$fetch_weather, {
+      args <- weather_inputs()
+      if (is.null(args)) {
+        shiny::showNotification("Supply an environment, latitude, longitude, planting date and harvest date column.",
+                                type = "warning")
+        return()
+      }
+      tryCatch({
+        result <- shiny::withProgress(message = "Fetching NASA POWER daily weather...", value = 0, {
+          do.call(process_environmental_covariates, c(args, list(session = session)))
+        })
+        weather_result(list(inputs = args, data = result))
+      }, error = function(e) {
+        weather_result(NULL)
+        shiny::showNotification(paste("Using uploaded covariates.", conditionMessage(e)),
+                                type = "warning", duration = 10)
+      })
+    })
+    weather_current <- shiny::reactive({
+      result <- weather_result()
+      !is.null(result) && identical(result$inputs, weather_inputs())
+    })
+    processed_env_data <- shiny::reactive({
+      if (weather_current()) weather_result()$data else validated_env()
+    })
+    output$weather_status <- shiny::renderText({
+      if (weather_current()) return("Using NASA POWER weather for the current inputs.")
+      if (is.null(validated_env())) return("Load the example or upload environmental data to see a preview.")
+      if (!is.null(weather_result())) return("Inputs changed. Fetch weather again to update the indices.")
+      "Using the original environmental data."
     })
 
     shiny::observeEvent(source_data(), {
@@ -468,62 +368,24 @@ mod_data_upload_server <- function(id) {
       col_names <- names(df)
       detected <- auto_detect_columns(col_names)
 
-      # All columns for mapping
-      choices_with_none <- c("(none)" = "", col_names)
-      choices_cols      <- col_names
-
-      # Update genotype dropdown
-      shiny::updateSelectInput(session, "col_gen",
-        choices  = choices_cols,
-        selected = detected$genotype %||% choices_cols[1]
-      )
-
-      # Update environment dropdown
-      shiny::updateSelectInput(session, "col_env",
-        choices  = choices_cols,
-        selected = detected$environment %||% choices_cols[min(2, length(choices_cols))]
-      )
-
-      # Update rep dropdown
-      shiny::updateSelectInput(session, "col_rep",
-        choices  = choices_cols,
-        selected = detected$rep %||% choices_cols[min(3, length(choices_cols))]
-      )
-
-      # Update block dropdown (with "none" option)
-      shiny::updateSelectInput(session, "col_block",
-        choices  = choices_with_none,
-        selected = detected$block %||% ""
-      )
-
-      # Update row and col dropdowns
-      shiny::updateSelectInput(session, "col_row",
-        choices  = choices_with_none,
-        selected = detected$row %||% ""
-      )
-
-      shiny::updateSelectInput(session, "col_col",
-        choices  = choices_with_none,
-        selected = detected$col %||% ""
-      )
-
-      # Update pheno mapping dropdowns
-      shiny::updateSelectInput(session, "col_pheno_flowering",
-        choices  = choices_with_none,
-        selected = detected$flowering %||% ""
-      )
-
-      shiny::updateSelectInput(session, "col_pheno_maturity",
-        choices  = choices_with_none,
-        selected = detected$maturity %||% ""
-      )
+      required <- c(col_gen = "genotype", col_env = "environment", col_rep = "rep")
+      for (position in seq_along(required)) {
+        role <- required[[position]]
+        shiny::updateSelectInput(session, names(required)[position], choices = col_names,
+          selected = detected[[role]] %||% col_names[min(position, length(col_names))])
+      }
+      optional <- c(col_block = "block", col_row = "row", col_col = "col",
+                    col_pheno_flowering = "flowering", col_pheno_maturity = "maturity")
+      for (id in names(optional)) {
+        shiny::updateSelectInput(session, id, choices = c("(none)" = "", col_names),
+                                 selected = detected[[optional[[id]]]] %||% "")
+      }
 
       # Detect numeric columns for traits
       numeric_cols <- col_names[sapply(df, is.numeric)]
       # Remove already-mapped columns from trait candidates
       mapped <- c(detected$genotype, detected$environment,
-                  detected$rep, detected$block, detected$row, detected$col,
-                  detected$flowering, detected$maturity)
+                  detected$rep, detected$block, detected$row, detected$col)
       trait_candidates <- setdiff(numeric_cols, mapped)
 
       shinyWidgets::updatePickerInput(session, "col_traits",
@@ -537,9 +399,9 @@ mod_data_upload_server <- function(id) {
       )
     })
 
-    # ---- Observe: Update augmented check choices from selected genotype column ----
+    # Recompute suggested checks only when the design or identifiers change.
     shiny::observeEvent(
-      list(raw_data(), input$col_gen, input$design_manual),
+      list(source_data(), input$col_gen, input$col_env, input$col_rep, input$col_block, input$design_manual),
       {
         req(raw_data(), input$col_gen)
         df <- raw_data()
@@ -551,32 +413,16 @@ mod_data_upload_server <- function(id) {
 
         detected_aug_checks <- character(0)
         design_sel <- input$design_manual %||% "Auto"
-        if (design_sel %in% c("Auto", "Augmented")) {
-          rep_guess <- input$col_rep
-          env_guess <- input$col_env
-          if (!is.null(rep_guess) && rep_guess %in% names(df) &&
-              !is.null(env_guess) && env_guess %in% names(df)) {
-            rep_counts <- df |>
-              dplyr::group_by(.data[[env_guess]], .data[[input$col_gen]]) |>
-              dplyr::summarise(n_rep = dplyr::n_distinct(.data[[rep_guess]]), .groups = "drop") |>
-              dplyr::group_by(.data[[input$col_gen]]) |>
-              dplyr::summarise(avg_rep = mean(n_rep, na.rm = TRUE), .groups = "drop")
-            if (nrow(rep_counts) > 0) {
-              max_rep <- max(rep_counts$avg_rep, na.rm = TRUE)
-              detected_aug_checks <- rep_counts |>
-                dplyr::filter(avg_rep >= max_rep - 1e-8, avg_rep > 1) |>
-                dplyr::pull(.data[[input$col_gen]]) |>
-                as.character()
-            }
-          }
+        if (design_sel %in% c("Auto", "Augmented") && length(input$col_env) &&
+            input$col_env %in% names(df)) {
+          counts <- table(df[[input$col_gen]], df[[input$col_env]])
+          replicated <- rowSums(counts > 1L) > 0L
+          if (!all(replicated)) detected_aug_checks <- rownames(counts)[replicated]
         }
-
-        selected_now <- intersect(input$aug_checks %||% character(0), gen_vals)
-        selected_final <- unique(c(selected_now, detected_aug_checks))
         shinyWidgets::updatePickerInput(
           session, "aug_checks",
           choices = gen_vals,
-          selected = selected_final
+          selected = detected_aug_checks
         )
       },
       ignoreInit = FALSE
@@ -621,7 +467,7 @@ mod_data_upload_server <- function(id) {
         aug_checks <- intersect(input$aug_checks %||% character(0), unique(as.character(df[[gen_col]])))
       }
 
-      list(
+      bundle <- list(
         data       = df,
         gen_col    = gen_col,
         env_col    = env_col,
@@ -637,6 +483,8 @@ mod_data_upload_server <- function(id) {
         validation = validation,
         env_data   = processed_env_data()
       )
+      bundle$signature <- make_dataset_signature(bundle)
+      bundle
     })
     # ---- Outputs: Value boxes ----
     output$n_obs <- shiny::renderText({
@@ -659,43 +507,12 @@ mod_data_upload_server <- function(id) {
       data_bundle()$design$design
     })
 
-    # ---- Output: Data preview table ----
-    output$data_table <- DT::renderDataTable({
-      req(raw_data())
-      DT::datatable(
-        raw_data(),
-        options = list(
-          pageLength = 15,
-          scrollX    = TRUE,
-          dom        = "lfrtip",
-          language   = list(
-            search      = "Search:",
-            lengthMenu  = "Show _MENU_ entries"
-          )
-        ),
-        class    = "compact stripe hover",
-        rownames = FALSE
-      )
-    })
-
-    # ---- Output: Environmental Data preview table ----
-    output$env_data_table <- DT::renderDataTable({
-      req(processed_env_data())
-      DT::datatable(
-        processed_env_data(),
-        options = list(
-          pageLength = 15,
-          scrollX    = TRUE,
-          dom        = "lfrtip",
-          language   = list(
-            search      = "Search:",
-            lengthMenu  = "Show _MENU_ entries"
-          )
-        ),
-        class    = "compact stripe hover",
-        rownames = FALSE
-      )
-    })
+    preview <- function(data) {
+      DT::datatable(req(data), rownames = FALSE, class = "compact stripe hover",
+                    options = list(pageLength = 15, scrollX = TRUE, dom = "lfrtip"))
+    }
+    output$data_table <- DT::renderDataTable(preview(raw_data()))
+    output$env_data_table <- DT::renderDataTable(preview(processed_env_data()))
 
     # ---- Output: Missing value summary ----
     output$missing_table <- DT::renderDataTable({
@@ -810,7 +627,7 @@ mod_data_upload_server <- function(id) {
     output$summary_env_table <- DT::renderDataTable({
       req(data_bundle())
       db <- data_bundle()
-      req(db$env_col, db$traits, length(db$traits) > 0)
+      req(db$validation$valid)
 
       summary_df <- descriptive_summary(db$data, db$env_col, db$traits)
 
@@ -827,7 +644,7 @@ mod_data_upload_server <- function(id) {
     output$summary_gen_table <- DT::renderDataTable({
       req(data_bundle())
       db <- data_bundle()
-      req(db$gen_col, db$traits, length(db$traits) > 0)
+      req(db$validation$valid)
 
       summary_df <- descriptive_summary(db$data, db$gen_col, db$traits)
 
@@ -844,7 +661,7 @@ mod_data_upload_server <- function(id) {
     output$quick_boxplot <- plotly::renderPlotly({
       req(data_bundle())
       db <- data_bundle()
-      req(db$env_col, db$traits, length(db$traits) > 0)
+      req(db$validation$valid)
 
       trait <- db$traits[1]
       p <- plot_boxplots(db$data, trait, db$env_col, db$env_col, show_points = TRUE)
@@ -870,6 +687,7 @@ mod_data_upload_server <- function(id) {
 
     # Return reactive data bundle + load_example function
     list(
+      raw_data     = raw_data,
       data_bundle  = data_bundle,
       load_example = load_example,
       exclude_values = function(rows, trait) {
@@ -886,6 +704,7 @@ mod_data_upload_server <- function(id) {
 #' Validate environmental covariates dataset
 #' @param env_df Data frame
 #' @return List of errors and warnings
+#' @noRd
 validate_environmental_data <- function(env_df) {
   errors <- character(0)
   warnings <- character(0)
@@ -895,18 +714,18 @@ validate_environmental_data <- function(env_df) {
   }
 
   col_names <- names(env_df)
-  env_col  <- col_names[grep("^(env|site|loc)", col_names, ignore.case = TRUE)][1]
-  lat_col  <- col_names[grep("^lat", col_names, ignore.case = TRUE)][1]
-  lon_col  <- col_names[grep("^lon", col_names, ignore.case = TRUE)][1]
-  pdate_col <- col_names[grep("plant", col_names, ignore.case = TRUE)][1]
-  hdate_col <- col_names[grep("harvest", col_names, ignore.case = TRUE)][1]
-
+  keys <- environment_columns(env_df)
+  env_col <- keys[["env"]]
+  lat_col <- keys[["lat"]]
+  lon_col <- keys[["lon"]]
   if (is.na(env_col)) {
-    errors <- c(errors, "An 'Environment' column is required.")
+    return(list(valid = FALSE, errors = "An 'Environment' column is required.", warnings = warnings))
   }
+  tryCatch(validate_covariate_keys(env_df, env_col), error = function(e) {
+    errors <<- c(errors, conditionMessage(e))
+  })
 
-  has_gps_dates <- !is.na(lat_col) && !is.na(lon_col) && !is.na(pdate_col) && !is.na(hdate_col)
-
+  has_gps_dates <- !anyNA(keys)
   if (!has_gps_dates) {
     num_cols <- col_names[sapply(env_df, is.numeric)]
     num_cols <- setdiff(num_cols, c(env_col, lat_col, lon_col))
@@ -916,8 +735,8 @@ validate_environmental_data <- function(env_df) {
       warnings <- c(warnings, "Missing Latitude, Longitude, PlantingDate, or HarvestDate. Online weather retrieval via NASA POWER is disabled; relying on pre-computed covariates.")
     }
   } else {
-    lats <- suppressWarnings(as.numeric(env_df[[lat_col]]))
-    lons <- suppressWarnings(as.numeric(env_df[[lon_col]]))
+    lats <- suppressWarnings(as.numeric(as.character(env_df[[lat_col]])))
+    lons <- suppressWarnings(as.numeric(as.character(env_df[[lon_col]])))
     if (any(is.na(lats)) || any(lats < -90) || any(lats > 90)) {
       errors <- c(errors, "Latitude values must be numeric and between -90 and 90.")
     }
@@ -925,41 +744,17 @@ validate_environmental_data <- function(env_df) {
       errors <- c(errors, "Longitude values must be numeric and between -180 and 180.")
     }
 
-    p_dates <- tryCatch(parse_date_robustly(env_df[[pdate_col]]), error = function(e) NULL)
-    h_dates <- tryCatch(parse_date_robustly(env_df[[hdate_col]]), error = function(e) NULL)
-
-    if (is.null(p_dates) || any(is.na(p_dates))) {
-      errors <- c(errors, "PlantingDate column has invalid or unparseable dates.")
-    }
-    if (is.null(h_dates)) {
-      errors <- c(errors, "HarvestDate column has invalid or unparseable dates.")
-    } else if (any(is.na(h_dates))) {
-      # Some are NA! Calculate mean duration from valid ones
-      valid_idx <- !is.na(h_dates) & !is.na(p_dates)
-      mean_dur <- 120
-      if (sum(valid_idx) > 0) {
-        durations <- as.numeric(h_dates[valid_idx] - p_dates[valid_idx])
-        valid_durs <- durations[durations >= 30 & durations <= 200]
-        if (length(valid_durs) > 0) {
-          mean_dur <- round(mean(valid_durs))
-        } else {
-          mean_dur <- round(mean(durations))
-          if (mean_dur < 30 || mean_dur > 200) mean_dur <- 120
-        }
-      }
-
-      missing_envs <- env_df[[env_col]][is.na(h_dates)]
+    p_dates <- parse_date_robustly(env_df[[keys[["planting"]]]])
+    harvest <- env_df[[keys[["harvest"]]]]
+    h_dates <- parse_date_robustly(harvest)
+    if (anyNA(p_dates)) errors <- c(errors, "PlantingDate contains invalid or missing dates.")
+    missing <- is.na(harvest) | !nzchar(trimws(as.character(harvest)))
+    if (any(is.na(h_dates) & !missing)) errors <- c(errors, "HarvestDate contains invalid dates.")
+    if (any(h_dates <= p_dates, na.rm = TRUE)) errors <- c(errors, "HarvestDate must be strictly after PlantingDate.")
+    if (any(missing)) {
       warnings <- c(warnings, sprintf(
-        "Some environments (%s) have missing HarvestDate values. They will be dynamically estimated using a crop cycle of %d days from planting.",
-        paste(missing_envs, collapse = ", "),
-        mean_dur
-      ))
-    }
-
-    if (!is.null(p_dates) && !is.null(h_dates) && any(!is.na(p_dates)) && any(!is.na(h_dates))) {
-      if (any(h_dates <= p_dates, na.rm = TRUE)) {
-        errors <- c(errors, "HarvestDate must be strictly after PlantingDate.")
-      }
+        "Environments with missing HarvestDate values (%s) will use %d days from planting for weather requests.",
+        paste(env_df[[env_col]][missing], collapse = ", "), crop_duration(p_dates, h_dates)))
     }
   }
 

@@ -11,6 +11,7 @@
 #' @param rep_col Replicate column name
 #' @param trait Trait column name
 #' @return Data frame with cleaned factor columns
+#' @noRd
 prepare_metan_data <- function(df, gen_col, env_col, rep_col, trait = NULL) {
   if (is.null(trait)) stop("Select a trait before preparing stability data.")
   if (!is.numeric(df[[trait]]) || any(is.infinite(df[[trait]]))) stop("Trait values must be numeric and finite.")
@@ -52,6 +53,7 @@ prepare_metan_data <- function(df, gen_col, env_col, rep_col, trait = NULL) {
 #' @param env_col Environment column name
 #' @param trait Trait column name
 #' @return List with imputed GGE input data and imputed-cell count
+#' @noRd
 prepare_gge_data <- function(df, gen_col, env_col, trait) {
   if (!is.numeric(df[[trait]]) || any(is.infinite(df[[trait]]))) stop("Trait values must be numeric and finite.")
   if (anyNA(df[c(gen_col, env_col)])) stop("Genotype and environment identifiers cannot be missing.")
@@ -86,6 +88,7 @@ prepare_gge_data <- function(df, gen_col, env_col, trait) {
 #' @param rep_col Optional replicate column for estimating plot error
 #' @param block_col Optional incomplete block column
 #' @return List with ge_means, interaction, means, dims and labels
+#' @noRd
 build_ge_matrices <- function(df_std, gen_col, env_col, trait, rep_col = NULL, block_col = NULL) {
   if (!is.numeric(df_std[[trait]]) || any(is.infinite(df_std[[trait]]))) stop("Trait values must be numeric and finite.")
   df_std <- droplevels(df_std[!is.na(df_std[[trait]]), , drop = FALSE])
@@ -140,58 +143,10 @@ build_ge_matrices <- function(df_std, gen_col, env_col, trait, rep_col = NULL, b
 }
 
 
-#' AMMI analysis using metan::performs_ammi()
-#' @param df Data frame
-#' @param gen_col Genotype column name
-#' @param env_col Environment column name
-#' @param rep_col Replicate column name
-#' @param trait Trait column name
-#' @return List with AMMI model, ANOVA table, and IPCA scores
-run_ammi_metan <- function(df, gen_col, env_col, rep_col, trait) {
-  df_std <- prepare_metan_data(df, gen_col, env_col, rep_col, trait)
-
-  model <- metan::performs_ammi(
-    .data = df_std,
-    env   = !!rlang::sym(env_col),
-    gen   = !!rlang::sym(gen_col),
-    rep   = !!rlang::sym(rep_col),
-    resp  = !!rlang::sym(trait)
-  )
-
-  trait_data <- model[[trait]]
-
-  ammi_anova <- tryCatch(as.data.frame(trait_data$ANOVA), error = function(e) NULL)
-  ipca_scores <- tryCatch(as.data.frame(trait_data$PCA), error = function(e) NULL)
-
-  list(model = model, anova = ammi_anova, scores = ipca_scores)
-}
-
-
-#' GGE Biplot analysis using metan::gge()
-#' @param df Data frame
-#' @param gen_col Genotype column name
-#' @param env_col Environment column name
-#' @param rep_col Replicate column name
-#' @param trait Trait column name
-#' @return List with GGE model and imputed-cell count
-run_gge <- function(df, gen_col, env_col, rep_col, trait) {
-  gge_input <- prepare_gge_data(df, gen_col, env_col, trait)
-  df_std <- gge_input$data
-
-  model <- metan::gge(
-    .data = df_std,
-    env   = !!rlang::sym(env_col),
-    gen   = !!rlang::sym(gen_col),
-    resp  = !!rlang::sym(trait)
-  )
-
-  list(model = model, n_imputed = gge_input$n_imputed, imputed_cells = gge_input$imputed_cells, method = gge_input$method)
-}
-
-
 #' Fast Eberhart & Russell parameters from GxE means
 #' @param ge GxE matrix object from build_ge_matrices()
 #' @return Data frame of Eberhart-Russell parameters
+#' @noRd
 compute_er_table_fast <- function(ge) {
   ei <- ge$env_means - ge$grand_mean
   ss_ei <- sum(ei^2)
@@ -252,6 +207,7 @@ compute_er_table_fast <- function(ge) {
 #' Fast Wricke ecovalence from additive interaction matrix
 #' @param ge GxE matrix object from build_ge_matrices()
 #' @return Data frame of Wricke ecovalence values
+#' @noRd
 compute_wricke_table_fast <- function(ge) {
   wi <- rowSums(ge$interaction^2)
   data.frame(
@@ -267,6 +223,7 @@ compute_wricke_table_fast <- function(ge) {
 #' @param ge GxE matrix object from build_ge_matrices()
 #' @param wi Optional precomputed Wricke ecovalence vector
 #' @return Data frame of Shukla variance values
+#' @noRd
 compute_shukla_table_fast <- function(ge, wi = NULL) {
   if (is.null(wi)) wi <- rowSums(ge$interaction^2)
 
@@ -293,6 +250,7 @@ compute_shukla_table_fast <- function(ge, wi = NULL) {
 #' Fast AMMI metrics (ASV, WAAS, SIPC) from interaction matrix
 #' @param ge GxE matrix object from build_ge_matrices()
 #' @return Data frame of AMMI stability metrics
+#' @noRd
 compute_ammi_metrics_fast <- function(ge) {
   n_axis <- min(ge$n_gen, ge$n_env) - 1
   if (n_axis < 1) {
@@ -349,66 +307,15 @@ compute_ammi_metrics_fast <- function(ge) {
 }
 
 
-#' Eberhart & Russell stability regression
-#' @param df Data frame
-#' @param gen_col Genotype column name
-#' @param env_col Environment column name
-#' @param rep_col Replicate column name
-#' @param trait Trait column name
-#' @return List with fitted model metadata and parameters
-run_eberhart_russell <- function(df, gen_col, env_col, rep_col, trait) {
-  df_std <- prepare_metan_data(df, gen_col, env_col, rep_col, trait)
-  run_eberhart_russell_fast(df_std, gen_col, env_col, rep_col, trait)
-}
-
-
-#' Wricke ecovalence
-#' @param df Data frame
-#' @param gen_col Genotype column name
-#' @param env_col Environment column name
-#' @param rep_col Replicate column name
-#' @param trait Trait column name
-#' @return List with fitted model metadata and parameters
-compute_wricke <- function(df, gen_col, env_col, rep_col, trait) {
-  df_std <- prepare_metan_data(df, gen_col, env_col, rep_col, trait)
-  compute_wricke_fast(df_std, gen_col, env_col, rep_col, trait)
-}
-
-
-#' Shukla stability variance
-#' @param df Data frame
-#' @param gen_col Genotype column name
-#' @param env_col Environment column name
-#' @param rep_col Replicate column name
-#' @param trait Trait column name
-#' @return List with fitted model metadata and parameters
-compute_shukla <- function(df, gen_col, env_col, rep_col, trait) {
-  df_std <- prepare_metan_data(df, gen_col, env_col, rep_col, trait)
-  compute_shukla_fast(df_std, gen_col, env_col, rep_col, trait)
-}
-
-
-#' Run all stability indices
-#' @param df Data frame
-#' @param gen_col Genotype column name
-#' @param env_col Environment column name
-#' @param rep_col Replicate column name
-#' @param trait Trait column name
-#' @return List with fitted model metadata and combined stability table
-run_all_stability <- function(df, gen_col, env_col, rep_col, trait) {
-  df_std <- prepare_metan_data(df, gen_col, env_col, rep_col, trait)
-  run_all_stability_fast(df_std, gen_col, env_col, rep_col, trait)
-}
-
-
 #' Combine stability rankings into one table
 #' @param stats_table Stability statistics data frame
 #' @return Rounded stability ranking data frame
+#' @noRd
 stability_ranking <- function(stats_table) {
   if (is.null(stats_table)) return(NULL)
 
   key_cols <- intersect(
-    c("GEN", "Y", "Wi", "ShuklaVar", "bi", "S2di", "AMMI_SS", "ASV", "HMGV", "RPGV", "HMRPGV"),
+    c("GEN", "Y", "Wi", "ShuklaVar", "bi", "S2di", "AMMI_SS", "ASV", "WAAS", "SIPC"),
     names(stats_table)
   )
 
@@ -425,9 +332,8 @@ stability_ranking <- function(stats_table) {
 # Fast variants — accept pre-prepared data (skip redundant pruning)
 # =============================================================================
 
-run_gge_fast <- function(df_std, gen_col, env_col, trait) {
-  # Accept either raw or preprocessed data; always preserve all env levels for GGE.
-  gge_input <- prepare_gge_data(df_std, gen_col, env_col, trait)
+run_gge_fast <- function(df_std, gen_col, env_col, trait,
+                         gge_input = prepare_gge_data(df_std, gen_col, env_col, trait)) {
   gge_df <- gge_input$data
 
   model <- metan::gge(
@@ -440,37 +346,9 @@ run_gge_fast <- function(df_std, gen_col, env_col, trait) {
 }
 
 
-run_eberhart_russell_fast <- function(df_std, gen_col, env_col, rep_col, trait) {
-  ge <- build_ge_matrices(df_std, gen_col, env_col, trait, rep_col)
-  params <- compute_er_table_fast(ge)
-  list(model = NULL, params = params)
-}
-
-
-compute_wricke_fast <- function(df_std, gen_col, env_col, rep_col, trait) {
-  ge <- build_ge_matrices(df_std, gen_col, env_col, trait, rep_col)
-  params <- compute_wricke_table_fast(ge)
-  list(model = NULL, params = params)
-}
-
-
-compute_shukla_fast <- function(df_std, gen_col, env_col, rep_col, trait) {
-  ge <- build_ge_matrices(df_std, gen_col, env_col, trait, rep_col)
-  params <- compute_shukla_table_fast(ge)
-  list(model = NULL, params = params)
-}
-
-
-run_all_stability_fast <- function(df_std, gen_col, env_col, rep_col, trait) {
-  ge <- build_ge_matrices(df_std, gen_col, env_col, trait, rep_col)
-
-  combine_stability_from_ge(ge)
-}
-
-combine_stability_from_ge <- function(ge) {
-  er <- compute_er_table_fast(ge)
-  wr <- compute_wricke_table_fast(ge)
-  sh <- compute_shukla_table_fast(ge, wi = wr$Wi)
+combine_stability_from_ge <- function(ge, er = compute_er_table_fast(ge),
+                                      wr = compute_wricke_table_fast(ge),
+                                      sh = compute_shukla_table_fast(ge, wr$Wi)) {
   am <- compute_ammi_metrics_fast(ge)
 
   stats_table <- merge(er, wr[, c("GEN", "Wi"), drop = FALSE], by = "GEN", sort = FALSE)

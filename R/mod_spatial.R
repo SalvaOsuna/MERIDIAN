@@ -161,10 +161,12 @@ mod_spatial_server <- function(id, data_result, report_registry = NULL) {
       db <- require_valid_bundle(data_result$data_bundle())
       req(db)
 
-      shiny::updateSelectInput(session, "trait", choices = db$traits)
+      shiny::updateSelectInput(session, "trait", choices = db$traits,
+                               selected = keep_choice(shiny::isolate(input$trait), db$traits))
 
       envs <- unique(db$data[[db$env_col]])
-      shiny::updateSelectInput(session, "env", choices = envs)
+      shiny::updateSelectInput(session, "env", choices = envs,
+                               selected = keep_choice(shiny::isolate(input$env), envs))
 
       candidates <- c(db$rep_col, db$block_col)
       excluded_terms <- c(db$gen_col, db$env_col, db$row_col, db$col_col, db$traits)
@@ -352,7 +354,7 @@ mod_spatial_server <- function(id, data_result, report_registry = NULL) {
     }
 
     # ---- Fit Single Env SpATS Model ----
-    spats_model <- analysis_event(input$run_spats, list(make_dataset_signature(data_result$data_bundle()), input$trait, input$env, input$fixed_terms, input$random_terms, input$nseg_row, input$nseg_col, input$gen_random), {
+    spats_model <- analysis_event(input$run_spats, list(bundle_signature(data_result$data_bundle()), input$trait, input$env, input$fixed_terms, input$random_terms, input$nseg_row, input$nseg_col, input$gen_random), {
       db <- require_valid_bundle(data_result$data_bundle())
       req(db)
 
@@ -409,7 +411,7 @@ mod_spatial_server <- function(id, data_result, report_registry = NULL) {
           }
         }
         attr(mod, "analysis_identity") <- list(trait = input$trait, environment = input$env, genotype = db$gen_col,
-          dataset_signature = make_dataset_signature(db))
+          dataset_signature = bundle_signature(db))
         mod
       }, session)
     })
@@ -543,7 +545,6 @@ mod_spatial_server <- function(id, data_result, report_registry = NULL) {
       mod <- spats_model()
       req(mod)
 
-      db <- data_result$data_bundle()
       preds <- get_genotype_predictions(mod, attr(mod, "analysis_identity")$genotype)
 
       df <- data.frame(
@@ -575,7 +576,7 @@ mod_spatial_server <- function(id, data_result, report_registry = NULL) {
     )
 
     # ---- Across Environments Analysis ----
-    across_env_results <- analysis_event(input$run_spats_all, list(make_dataset_signature(data_result$data_bundle()), input$trait, input$fixed_terms, input$random_terms, input$gen_random), {
+    across_env_results <- analysis_event(input$run_spats_all, list(bundle_signature(data_result$data_bundle()), input$trait, input$fixed_terms, input$random_terms, input$gen_random), {
       db <- require_valid_bundle(data_result$data_bundle())
       req(db)
 
@@ -714,14 +715,9 @@ mod_spatial_server <- function(id, data_result, report_registry = NULL) {
       response <- mod$data[, mod$model$response]
       weights <- mod$data$weights %||% rep(1, length(response))
 
-      get_genotype_prediction <- function() {
-        tryCatch({
-          mm_fun <- getFromNamespace("construct.genotype.prediction.matrix", "SpATS")
-          geno_mm <- mm_fun(mod, mod$data)
-          geno_coeff <- mod$coeff[seq_len(ncol(geno_mm))]
-          as.vector(geno_mm %*% geno_coeff)
-        }, error = function(e) rep(NA_real_, length(response)))
-      }
+      gen_col <- attr(mod, "analysis_identity")$genotype
+      predictions <- get_genotype_predictions(mod, gen_col)
+      idx <- match(as.character(mod$data[[gen_col]]), as.character(predictions$Genotype))
 
       obs <- data.frame(
         Column = as.numeric(mod$data[, xlab]),
@@ -729,7 +725,7 @@ mod_spatial_server <- function(id, data_result, report_registry = NULL) {
         Raw = as.numeric(response),
         Fitted = as.numeric(mod$fitted),
         Residual = as.numeric(mod$residuals),
-        Genotype = as.numeric(get_genotype_prediction()),
+        Genotype = predictions$Adjusted_Mean[idx],
         Weight = as.numeric(weights),
         stringsAsFactors = FALSE
       )
@@ -1002,7 +998,7 @@ mod_spatial_server <- function(id, data_result, report_registry = NULL) {
     register_spatial_plot <- function(name, label, builder, metadata = list()) {
       req(report_registry, input$trait)
       trait <- shiny::isolate(input$trait)
-      sig <- make_dataset_signature(data_result$data_bundle())
+      sig <- bundle_signature(data_result$data_bundle())
       register_report_plot(
         registry = report_registry,
         id = make_report_item_id("Spatial", "plot", trait, name),
@@ -1018,7 +1014,7 @@ mod_spatial_server <- function(id, data_result, report_registry = NULL) {
     register_spatial_table <- function(name, label, builder, metadata = list()) {
       req(report_registry, input$trait)
       trait <- shiny::isolate(input$trait)
-      sig <- make_dataset_signature(data_result$data_bundle())
+      sig <- bundle_signature(data_result$data_bundle())
       register_report_table(
         registry = report_registry,
         id = make_report_item_id("Spatial", "table", trait, name),

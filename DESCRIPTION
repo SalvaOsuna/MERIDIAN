@@ -1,15 +1,18 @@
 Package: MERIDIAN
-Title: Multi-Environment Research Integration: Data Intelligence and Agronomic Networks
-Version: 0.1.2
+Title: Interactive Analysis of Multi-Environment Crop Trials
+Version: 0.1.3
 URL: https://salvaosuna.github.io/MERIDIAN/, https://github.com/SalvaOsuna/MERIDIAN
 BugReports: https://github.com/SalvaOsuna/MERIDIAN/issues
 Authors@R: person("Salva", "Osuna", email = "salvadorosunacaballero@gmail.com",
     role = c("aut", "cre"))
-Description: An interactive Shiny application for comprehensive analysis of
-    Multi-Environment Trial (MET) phenotypic data. Provides exploratory data
-    analysis, ANOVA with variance components, stability analysis (AMMI, GGE,
-    Eberhart-Russell, Wricke, Shukla), adaptation analysis with
-    mega-environment identification, and automated report generation.
+Description: Analyse phenotypic data from multi-environment crop trials
+    with an interactive 'Shiny' application. Fit fixed and mixed models,
+    adjust for spatial field trends and explore genotype-by-environment
+    interactions. Compare stability statistics and genotype rankings, generate
+    biplots using 'metan' (Olivoto and Lucio, 2020)
+    <doi:10.1111/2041-210X.13384>, and export figures, tables and reports.
+    Summarise daily weather series or request weather data from 'NASA POWER'
+    for specific locations and growing seasons.
 License: MIT + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
@@ -27,7 +30,7 @@ Imports:
     dplyr,
     tidyr,
     tibble,
-    ggplot2,
+    ggplot2 (>= 3.5.0),
     plotly,
     ggrepel,
     metan,
@@ -39,29 +42,22 @@ Imports:
     openxlsx,
     readxl,
     rmarkdown,
-    knitr,
+    knitr (>= 1.37),
     patchwork,
     svglite,
     zip,
     SpATS,
     rlang,
     Rcpp,
-    nasapower
+    ragg
 LinkingTo:
     Rcpp
 Suggests:
-    ggpubr,
     pagedown,
-    ragg,
-    RColorBrewer,
-    heatmaply,
+    nasapower (>= 4.0.0),
     jsonlite,
-    testthat (>= 3.0.0),
-    thematic,
-    viridisLite,
-    withr,
-    usethis,
-    devtools
+    testthat (>= 3.2.0),
+    withr
 Config/testthat/edition: 3
 NeedsCompilation: yes
 Config/roxygen2/version: 8.1.1

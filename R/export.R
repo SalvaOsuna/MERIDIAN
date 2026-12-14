@@ -5,7 +5,7 @@
 default_plot_cfg <- function() {
   list(
     theme_name = "theme_nature",
-    font_family = "Arial",
+    font_family = "sans",
     base_size = 6.5,
     axis_title_size = 6.5,
     axis_text_size = 6,
@@ -92,7 +92,7 @@ customize_registered_plot <- function(p, cfg) {
   p$layers <- Filter(Negate(is.null), layers)
   # Preserve discrete group colours; recolour continuous signed heatmaps only.
   fill <- p$scales$get_scales("fill")
-  if (!is.null(fill) && inherits(fill, "ScaleContinuous") && !is.null(fill$palette)) {
+  if (!is.null(fill) && identical(fill$call[[1L]], quote(ggplot2::scale_fill_gradient2))) {
     p$scales <- p$scales$clone()
     p$scales$scales <- Filter(function(s) !"fill" %in% s$aesthetics, p$scales$scales)
     p <- p + scale_fill_meridian_diverging(low = cfg$neg_fill, high = cfg$pos_fill, midpoint = 0)
@@ -114,13 +114,6 @@ base_theme_from_name <- function(name, base_size = 12, base_family = "sans") {
     "theme_classic" = ggplot2::theme_classic(base_size = base_size, base_family = base_family),
     "theme_minimal" = ggplot2::theme_minimal(base_size = base_size, base_family = base_family),
     "theme_void" = ggplot2::theme_void(base_size = base_size, base_family = base_family),
-    "theme_pubr" = {
-      if (requireNamespace("ggpubr", quietly = TRUE)) {
-        ggpubr::theme_pubr(base_size = base_size, base_family = base_family)
-      } else {
-        ggplot2::theme_minimal(base_size = base_size, base_family = base_family)
-      }
-    },
     theme_meridian_nature(base_size = base_size, base_family = base_family)
   )
 }
@@ -172,31 +165,6 @@ add_label_layer <- function(p, data, x, y, label, cfg, color = NULL) {
   }
 }
 
-collect_available_tables <- function(db, anova_res = NULL, stab_res = NULL, adapt_res = NULL) {
-  out <- list()
-  trait_anova <- anova_res$trait %||% "Trait"
-  trait_stab <- stab_res$trait %||% "Trait"
-  trait_adapt <- adapt_res$trait %||% "Trait"
-
-  if (!is.null(stab_res$ammi$stability)) out[[paste0("Stability Metrics - ", trait_stab)]] <- as.data.frame(stab_res$ammi$stability)
-  if (!is.null(stab_res$all$stats_table)) out[[paste0("Combined Stability Indices - ", trait_stab)]] <- as.data.frame(stab_res$all$stats_table)
-  if (!is.null(anova_res$anova$anova_table)) out[[paste0("ANOVA Table - ", trait_anova)]] <- as.data.frame(anova_res$anova$anova_table)
-  if (!is.null(anova_res$blues)) out[[paste0("BLUEs - ", trait_anova)]] <- as.data.frame(anova_res$blues)
-  if (!is.null(anova_res$blups)) out[[paste0("BLUPs - ", trait_anova)]] <- as.data.frame(anova_res$blups)
-  if (!is.null(stab_res$ammi$gen_means)) out[[paste0("AMMI Genotype Means - ", trait_stab)]] <- as.data.frame(stab_res$ammi$gen_means)
-  if (!is.null(stab_res$ammi$env_means)) out[[paste0("AMMI Environment Means - ", trait_stab)]] <- as.data.frame(stab_res$ammi$env_means)
-  if (!is.null(stab_res$ammi$variance_explained)) out[[paste0("AMMI Variance Explained - ", trait_stab)]] <- as.data.frame(stab_res$ammi$variance_explained)
-  if (!is.null(stab_res$ammi$interaction_matrix)) {
-    m <- as.data.frame(stab_res$ammi$interaction_matrix)
-    m$Genotype <- rownames(m)
-    m <- m[, c("Genotype", setdiff(names(m), "Genotype")), drop = FALSE]
-    out[[paste0("GxE Interaction Matrix - ", trait_stab)]] <- m
-  }
-  if (!is.null(adapt_res$fw$env_means)) out[[paste0("Finlay-Wilkinson Env Means - ", trait_adapt)]] <- as.data.frame(adapt_res$fw$env_means)
-  if (!is.null(adapt_res$mega_env$env_strat)) out[[paste0("Mega-Environment Table - ", trait_adapt)]] <- as.data.frame(adapt_res$mega_env$env_strat)
-  out
-}
-
 write_table_excel_with_metadata <- function(df, file, table_name, metadata) {
   wb <- openxlsx::createWorkbook()
   openxlsx::addWorksheet(wb, "Cover")
@@ -232,38 +200,31 @@ write_table_excel_with_metadata <- function(df, file, table_name, metadata) {
   openxlsx::saveWorkbook(wb, file = file, overwrite = TRUE)
 }
 
+# Cairo may be compiled into R but unavailable on macOS without XQuartz.
+pdf_device <- function(filename, width, height, bg, ..., cairo = grDevices::cairo_pdf) {
+  if (capabilities("cairo")) {
+    before <- grDevices::dev.cur()
+    tryCatch(suppressWarnings(cairo(filename, width, height, bg = bg, ...)),
+             error = function(e) NULL)
+    if (grDevices::dev.cur() != before) return(invisible(NULL))
+  }
+  grDevices::pdf(file = filename, width = width, height = height, bg = bg, ...)
+}
+
 save_ggplot_by_format <- function(plot_obj, file, format, width, height, dpi) {
   fmt <- toupper(format %||% "PNG")
-  if (fmt == "PDF") {
-    ggplot2::ggsave(file, plot = plot_obj, width = width, height = height,
-      device = grDevices::cairo_pdf, bg = "white")
-  } else if (fmt == "SVG") {
-    ggplot2::ggsave(file, plot = plot_obj, width = width, height = height,
-      device = svglite::svglite, bg = "white")
-  } else if (fmt == "TIFF") {
-    if (requireNamespace("ragg", quietly = TRUE)) {
-      ggplot2::ggsave(file, plot = plot_obj, width = width, height = height, dpi = dpi,
-        device = ragg::agg_tiff, compression = "lzw", bg = "white")
-    } else {
-      ggplot2::ggsave(file, plot = plot_obj, width = width, height = height, dpi = dpi,
-        device = "tiff", compression = "lzw", bg = "white")
-    }
-  } else {
-    if (requireNamespace("ragg", quietly = TRUE)) {
-      ggplot2::ggsave(file, plot = plot_obj, width = width, height = height, dpi = dpi, device = ragg::agg_png, bg = "white")
-    } else {
-      ggplot2::ggsave(file, plot = plot_obj, width = width, height = height, dpi = dpi, device = "png", bg = "white",
-        type = if (capabilities("cairo")) "cairo" else getOption("bitmapType", "Xlib"))
-    }
-  }
-}
-
-normalize_module_name <- function(x) {
-  gsub("[^A-Za-z0-9]+", "", x)
-}
-
-make_registry_key <- function(module, trait) {
-  paste0(normalize_module_name(module), "__", trait %||% "Global")
+  device <- switch(fmt,
+    PDF = pdf_device,
+    SVG = svglite::svglite,
+    PNG = ragg::agg_png,
+    TIFF = ragg::agg_tiff,
+    stop("Unsupported figure format: ", fmt)
+  )
+  args <- if (fmt == "TIFF") list(compression = "lzw") else list()
+  do.call(ggplot2::ggsave, c(list(filename = file, plot = plot_obj,
+    device = device, width = width, height = height, dpi = dpi, bg = "white"), args))
+  if (!file.exists(file) || !file.size(file)) stop("Could not write ", fmt, " figure.")
+  invisible(file)
 }
 
 make_gge_static_plot <- function(gge_model, trait, cfg) {
@@ -288,167 +249,4 @@ make_gge_static_plot <- function(gge_model, trait, cfg) {
   base <- add_label_layer(base, gen_df, "PC1", "PC2", "label", cfg, cfg$geno_color)
   base <- add_label_layer(base, env_df, "PC1", "PC2", "label", cfg, cfg$env_color)
   apply_common_theme_controls(base, cfg)
-}
-
-create_plot_library <- function(db, anova_res = NULL, stab_res = NULL, adapt_res = NULL) {
-  cfg0 <- default_plot_cfg()
-  lib <- list()
-  add_plot <- function(module, trait, builder, label = NULL) {
-    key <- make_registry_key(module, trait)
-    lib[[key]] <<- list(
-      key = key,
-      module = module,
-      trait = trait,
-      label = label %||% paste0(module, " - ", trait),
-      builder = builder
-    )
-  }
-
-  if (!is.null(stab_res$ammi)) {
-    ammi <- stab_res$ammi
-    trait <- stab_res$trait %||% (ammi$params$trait %||% "Trait")
-
-    add_plot("AMMI1", trait, function(cfg = cfg0) {
-      cfg <- modifyList(cfg0, cfg %||% list())
-      gen_df <- ammi$gen_scores |> dplyr::rename(mean_val = gen_mean, ipca = IPCA1)
-      env_df <- ammi$env_scores |> dplyr::rename(mean_val = env_mean, ipca = IPCA1)
-      p <- ggplot2::ggplot() +
-        ggplot2::geom_point(data = gen_df, ggplot2::aes(mean_val, ipca), color = cfg$geno_color, size = cfg$point_size, alpha = cfg$point_alpha) +
-        ggplot2::geom_point(data = env_df, ggplot2::aes(mean_val, ipca), color = cfg$env_color, size = cfg$point_size + 0.5, alpha = cfg$point_alpha) +
-        ggplot2::geom_hline(yintercept = 0, linetype = "dashed", color = "grey60", linewidth = cfg$line_width) +
-        ggplot2::geom_vline(xintercept = ammi$grand_mean, linetype = "dashed", color = "grey60", linewidth = cfg$line_width) +
-        ggplot2::labs(title = paste0("AMMI1 - ", trait), x = paste0("Mean (", trait, ")"), y = "IPCA1")
-      p <- add_label_layer(p, dplyr::transmute(gen_df, x = mean_val, y = ipca, label = GEN), "x", "y", "label", cfg, cfg$geno_color)
-      p <- add_label_layer(p, dplyr::transmute(env_df, x = mean_val, y = ipca, label = ENV), "x", "y", "label", cfg, cfg$env_color)
-      apply_common_theme_controls(p, cfg)
-    })
-
-    add_plot("AMMI2", trait, function(cfg = cfg0) {
-      cfg <- modifyList(cfg0, cfg %||% list())
-      gen_df <- ammi$gen_scores |> dplyr::transmute(label = GEN, x = IPCA1, y = IPCA2)
-      env_df <- ammi$env_scores |> dplyr::transmute(label = ENV, x = IPCA1, y = IPCA2)
-      p <- ggplot2::ggplot() +
-        ggplot2::geom_segment(data = env_df, ggplot2::aes(x = 0, y = 0, xend = x, yend = y),
-          color = cfg$env_color, linewidth = cfg$line_width,
-          arrow = ggplot2::arrow(length = grid::unit(cfg$arrow_size, "cm"))) +
-        ggplot2::geom_point(data = gen_df, ggplot2::aes(x, y), color = cfg$geno_color, size = cfg$point_size, alpha = cfg$point_alpha) +
-        ggplot2::geom_point(data = env_df, ggplot2::aes(x, y), color = cfg$env_color, size = cfg$point_size + 0.5, alpha = cfg$point_alpha) +
-        ggplot2::geom_hline(yintercept = 0, linetype = "dashed", color = "grey60") +
-        ggplot2::geom_vline(xintercept = 0, linetype = "dashed", color = "grey60") +
-        ggplot2::coord_equal() +
-        ggplot2::labs(title = paste0("AMMI2 - ", trait), x = "IPCA1", y = "IPCA2")
-      p <- add_label_layer(p, gen_df, "x", "y", "label", cfg, cfg$geno_color)
-      p <- add_label_layer(p, env_df, "x", "y", "label", cfg, cfg$env_color)
-      apply_common_theme_controls(p, cfg)
-    })
-
-    add_plot("StabilityRanking", trait, function(cfg = cfg0) {
-      cfg <- modifyList(cfg0, cfg %||% list())
-      df <- ammi$stability
-      p <- ggplot2::ggplot(df, ggplot2::aes(gen_mean, WAAS)) +
-        ggplot2::geom_point(color = cfg$geno_color, size = cfg$point_size, alpha = cfg$point_alpha) +
-        ggplot2::geom_hline(yintercept = mean(df$WAAS, na.rm = TRUE), linetype = "dashed", color = "grey60") +
-        ggplot2::geom_vline(xintercept = mean(df$gen_mean, na.rm = TRUE), linetype = "dashed", color = "grey60") +
-        ggplot2::labs(title = paste0("Stability Ranking - ", trait), x = paste0("Mean (", trait, ")"), y = "WAAS")
-      p <- add_label_layer(p, dplyr::transmute(df, x = gen_mean, y = WAAS, label = GEN), "x", "y", "label", cfg, cfg$geno_color)
-      apply_common_theme_controls(p, cfg)
-    })
-
-    add_plot("GxEHeatmap", trait, function(cfg = cfg0) {
-      cfg <- modifyList(cfg0, cfg %||% list())
-      df <- ammi$interaction_long
-      p <- ggplot2::ggplot(df, ggplot2::aes(x = ENV, y = GEN, fill = interaction)) +
-        ggplot2::geom_tile(color = "white", linewidth = 0.2) +
-        scale_fill_meridian_diverging(low = cfg$neg_fill, high = cfg$pos_fill, midpoint = 0) +
-        ggplot2::labs(title = paste0("GxE Interaction Heatmap - ", trait), x = "Environment", y = "Genotype")
-      apply_common_theme_controls(p, cfg)
-    })
-  }
-
-  if (!is.null(stab_res$gge$model)) {
-    trait <- stab_res$trait %||% "Trait"
-    add_plot("GGE", trait, function(cfg = cfg0) {
-      cfg <- modifyList(cfg0, cfg %||% list())
-      make_gge_static_plot(stab_res$gge$model, trait, cfg)
-    })
-  }
-
-  if (!is.null(adapt_res$fw$fw_data) && !is.null(adapt_res$fw$gen_slopes)) {
-    trait <- adapt_res$trait %||% "Trait"
-    gen_col <- db$gen_col
-    add_plot("ReactionNorms", trait, function(cfg = cfg0) {
-      cfg <- modifyList(cfg0, cfg %||% list())
-      fw_data <- adapt_res$fw$fw_data
-      slopes <- adapt_res$fw$gen_slopes
-      p <- ggplot2::ggplot(fw_data, ggplot2::aes(x = EI, y = mean_val, color = .data[[gen_col]])) +
-        ggplot2::geom_point(size = cfg$point_size, alpha = cfg$point_alpha) +
-        ggplot2::geom_abline(data = slopes, ggplot2::aes(intercept = intercept, slope = slope, color = .data[[gen_col]]),
-          linewidth = cfg$line_width, alpha = 0.8, show.legend = FALSE) +
-        ggplot2::labs(title = paste0("Reaction Norms - ", trait), x = "Environmental Index", y = paste0("Mean ", trait)) +
-        scale_color_meridian_discrete()
-      apply_common_theme_controls(p, cfg)
-    })
-  }
-
-  if (!is.null(adapt_res$mega_env$env_strat)) {
-    trait <- adapt_res$trait %||% "Trait"
-    add_plot("MegaEnvironments", trait, function(cfg = cfg0) {
-      cfg <- modifyList(cfg0, cfg %||% list())
-      df <- adapt_res$mega_env$env_strat
-      p <- ggplot2::ggplot(df, ggplot2::aes(x = ENV, y = MEAN, fill = MEGA_ENV)) +
-        ggplot2::geom_col(alpha = cfg$point_alpha) +
-        ggplot2::labs(title = paste0("Mega-Environments - ", trait), x = "Environment", y = "Winning Mean") +
-        scale_fill_meridian_discrete()
-      apply_common_theme_controls(p, cfg)
-    })
-  }
-
-  if (!is.null(adapt_res$env_pca$pca_res)) {
-    add_plot("EnvironmentalPCA", "Global", function(cfg = cfg0) {
-      cfg <- modifyList(cfg0, cfg %||% list())
-      pca <- adapt_res$env_pca$pca_res
-      df <- as.data.frame(pca$x)
-      df$label <- adapt_res$env_pca$env_labels
-      p <- ggplot2::ggplot(df, ggplot2::aes(PC1, PC2)) +
-        ggplot2::geom_hline(yintercept = 0, linetype = "dashed", color = "grey60") +
-        ggplot2::geom_vline(xintercept = 0, linetype = "dashed", color = "grey60") +
-        ggplot2::geom_point(color = cfg$env_color, size = cfg$point_size, alpha = cfg$point_alpha) +
-        ggplot2::coord_equal() +
-        ggplot2::labs(title = "Environmental PCA", x = "PC1", y = "PC2")
-      p <- add_label_layer(p, df, "PC1", "PC2", "label", cfg, cfg$label_color)
-      apply_common_theme_controls(p, cfg)
-    })
-  }
-
-  if (!is.null(db$data) && length(db$traits %||% character(0)) > 0) {
-    trait <- db$traits[1]
-    env_col <- db$env_col
-    add_plot("EDABoxplot", trait, function(cfg = cfg0) {
-      cfg <- modifyList(cfg0, cfg %||% list())
-      p <- ggplot2::ggplot(db$data, ggplot2::aes(x = .data[[env_col]], y = .data[[trait]], fill = .data[[env_col]])) +
-        ggplot2::geom_boxplot(alpha = cfg$point_alpha, outlier.shape = NA) +
-        ggplot2::geom_jitter(width = 0.15, size = cfg$point_size * 0.5, alpha = cfg$point_alpha * 0.6) +
-        ggplot2::labs(title = paste0("EDA Boxplot - ", trait), x = "Environment", y = trait) +
-        scale_fill_meridian_discrete() +
-        ggplot2::theme(legend.position = "none")
-      apply_common_theme_controls(p, cfg)
-    })
-  }
-
-  lib
-}
-
-collect_plot_registry_entries <- function(db, anova_res = NULL, stab_res = NULL, adapt_res = NULL) {
-  lib <- create_plot_library(db, anova_res = anova_res, stab_res = stab_res, adapt_res = adapt_res)
-  out <- list()
-  for (key in names(lib)) {
-    p <- lib[[key]]$builder(default_plot_cfg())
-    if (inherits(p, "gg")) {
-      attr(p, "meridian_key") <- key
-      attr(p, "meridian_module") <- lib[[key]]$module
-      attr(p, "meridian_trait") <- lib[[key]]$trait
-      out[[key]] <- p
-    }
-  }
-  out
 }

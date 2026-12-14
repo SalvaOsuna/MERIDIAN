@@ -15,7 +15,7 @@
 #' @importFrom shiny isolate need observe observeEvent removeModal req showModal validate
 #' @importFrom tibble column_to_rownames
 #' @importFrom tidyr pivot_wider
-#' @importFrom utils getFromNamespace modifyList write.csv
+#' @importFrom utils modifyList write.csv
 #' @useDynLib MERIDIAN, .registration = TRUE
 "_PACKAGE"
 

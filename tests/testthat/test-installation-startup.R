@@ -44,6 +44,7 @@ test_that("weather retrieval failure preserves uploaded environmental covariates
   shiny::testServer(mod_data_upload_server, {
     session$setInputs(file_env_upload = list(datapath = path, name = "environments.csv"),
       csv_sep_env = ",", header = TRUE)
+    session$setInputs(fetch_weather = 1)
     expect_equal(processed_env_data(), expected)
   })
 })

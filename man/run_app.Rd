@@ -16,7 +16,7 @@ A Shiny application object.
 Launches the MERIDIAN Shiny application.
 }
 \examples{
-\dontrun{
+if (interactive()) {
 MERIDIAN::run_app()
 }
 }

@@ -1,5 +1,3 @@
-Sys.setenv(LC_ALL = "C", LANG = "C")
-.libPaths(c(normalizePath(".local-library", mustWork = FALSE), .libPaths()))
 pkgload::load_all(".", quiet = TRUE)
 set.seed(204)
 d <- expand.grid(Genotype = factor(sprintf("G%03d", 1:100)), Environment = factor(paste0("E", 1:4)), Rep = factor(1:20))

@@ -55,7 +55,7 @@ test_that("large heatmaps thin labels while retaining all cells", {
 
 test_that("means heatmap can be registered and exported with incomplete cells", {
   bundle <- example_bundle()
-  bundle$data$GrainYield[bundle$data$Genotype == "G01" & bundle$data$Environment == "Env1"] <- NA_real_
+  bundle$data$GrainYield[bundle$data$Genotype == "G01" & bundle$data$Environment == "ENV1"] <- NA_real_
   registry <- shiny::reactiveValues()
   shiny::testServer(mod_eda_server, args = list(data_result = list(data_bundle = shiny::reactive(bundle)), report_registry = registry), {
     session$setInputs(heat_trait = "GrainYield", heat_cluster_rows = TRUE, heat_cluster_cols = TRUE,

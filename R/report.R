@@ -20,7 +20,7 @@ build_methods_text <- function(db, anova_res = NULL, stab_res = NULL, adapt_res 
   }
   if (!length(parts)) return("No fitted analyses or registered outputs were supplied for this report.")
   paste0("MERIDIAN ", as.character(utils::packageVersion("MERIDIAN")),
-    "; R ", getRversion(), ". Dataset signature: ", make_dataset_signature(db),
+    "; R ", getRversion(), ". Dataset signature: ", bundle_signature(db),
     ". Design: ", db$design$design %||% "unspecified", ". Included outputs: ",
     paste(unique(parts), collapse = ". "), ". Results describe the registered executions only.")
 }
@@ -51,6 +51,7 @@ render_meridian_report <- function(output_file, output_format, params, session =
   template <- app_sys("report_template.Rmd")
   work <- tempfile("meridian_report_")
   dir.create(work)
+  on.exit(unlink(work, recursive = TRUE), add = TRUE)
   if (!file.copy(template, file.path(work, "report.Rmd"))) stop("Could not copy report template.")
   css <- app_sys("report_styles.css")
   if (file.exists(css)) file.copy(css, file.path(work, "report_styles.css"))

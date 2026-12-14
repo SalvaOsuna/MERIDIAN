@@ -278,7 +278,6 @@ mod_anova_server <- function(id, data_result, report_registry = NULL) {
 
     # ---- Data bundle helper ----
     db <- shiny::reactive({
-      req(data_result$data_bundle())
       require_valid_bundle(data_result$data_bundle())
     })
 
@@ -287,11 +286,11 @@ mod_anova_server <- function(id, data_result, report_registry = NULL) {
       traits <- db()$traits
       req(traits, length(traits) > 0)
       shiny::updateSelectInput(session, "trait",
-        choices = traits, selected = traits[1])
+        choices = traits, selected = keep_choice(input$trait, traits))
     })
 
     # ---- Run analysis on button click ----
-    fitted_results <- analysis_event(input$run_anova, list(make_dataset_signature(db()), input$trait), {
+    fitted_results <- analysis_event(input$run_anova, list(bundle_signature(db()), input$trait), {
       req(db(), input$trait)
       shiny::withProgress(message = "Running ANOVA & Mixed Models...", value = 0, {
 
@@ -587,7 +586,7 @@ mod_anova_server <- function(id, data_result, report_registry = NULL) {
       req(report_registry, anova_results(), anova_results()$anova$anova_table)
       res_snapshot <- shiny::isolate(anova_results())
       trait <- res_snapshot$trait
-      sig <- make_dataset_signature(db())
+      sig <- bundle_signature(db())
       register_report_table(
         registry = report_registry,
         id = make_report_item_id("ANOVA", "table", trait, "anova_table"),
@@ -607,7 +606,7 @@ mod_anova_server <- function(id, data_result, report_registry = NULL) {
       req(report_registry, anova_results(), anova_results()$anova$anova_table)
       res_snapshot <- shiny::isolate(anova_results())
       trait <- res_snapshot$trait
-      sig <- make_dataset_signature(db())
+      sig <- bundle_signature(db())
       register_report_plot(
         registry = report_registry,
         id = make_report_item_id("ANOVA", "plot", trait, "sum_squares"),
@@ -626,7 +625,7 @@ mod_anova_server <- function(id, data_result, report_registry = NULL) {
       req(report_registry, anova_results(), anova_results()$blues)
       res_snapshot <- shiny::isolate(anova_results())
       trait <- res_snapshot$trait
-      sig <- make_dataset_signature(db())
+      sig <- bundle_signature(db())
       register_report_plot(
         registry = report_registry,
         id = make_report_item_id("ANOVA", "plot", trait, "blues"),
@@ -645,7 +644,7 @@ mod_anova_server <- function(id, data_result, report_registry = NULL) {
       req(report_registry, anova_results(), anova_results()$mixed$var_table)
       res_snapshot <- shiny::isolate(anova_results())
       trait <- res_snapshot$trait
-      sig <- make_dataset_signature(db())
+      sig <- bundle_signature(db())
       register_report_plot(
         registry = report_registry,
         id = make_report_item_id("ANOVA", "plot", trait, "variance_partition"),
@@ -664,7 +663,7 @@ mod_anova_server <- function(id, data_result, report_registry = NULL) {
       req(report_registry, anova_results(), anova_results()$blups)
       res_snapshot <- shiny::isolate(anova_results())
       trait <- res_snapshot$trait
-      sig <- make_dataset_signature(db())
+      sig <- bundle_signature(db())
       register_report_plot(
         registry = report_registry,
         id = make_report_item_id("ANOVA", "plot", trait, "blups"),
@@ -686,7 +685,7 @@ mod_anova_server <- function(id, data_result, report_registry = NULL) {
         tbl <- if (name == "mixed") res$mixed$var_table else res[[name]]
         register_report_table(report_registry, make_report_item_id("ANOVA", "table", res$trait, name),
           paste(toupper(name), "table -", res$trait), "ANOVA & Variance Components", res$trait,
-          frozen_builder(tbl), list(dataset_signature = make_dataset_signature(db()), model_formula = res$mixed$formula))
+          frozen_builder(tbl), list(dataset_signature = bundle_signature(db()), model_formula = res$mixed$formula))
       })
     })
     # ---- Return results for downstream modules ----

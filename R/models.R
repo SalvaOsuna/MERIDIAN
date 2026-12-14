@@ -19,7 +19,8 @@ prepare_model_data <- function(df, gen_col, env_col, rep_col, trait, block_col =
   if (identical(design_type, "Augmented")) {
     checks <- intersect(as.character(augmented_checks), levels(d$GEN))
     if (!length(checks)) stop("Select the replicated checks for an augmented design.")
-    if (!any(table(d$GE[d$GEN %in% checks]) > 1)) stop("Augmented-design checks must be replicated within environments.")
+    replicated <- rowSums(table(d$GEN, d$ENV) > 1L) > 0L
+    if (!all(replicated[checks])) stop("Each selected check must be replicated within at least one environment.")
   }
   attr(d, "design_type") <- design_type
   attr(d, "n_missing") <- sum(is.na(df[[trait]]))
@@ -55,6 +56,7 @@ met_reference_matrix <- function(model, d) {
 #' @return Adjusted tests and observation counts. Model is an lm object on the
 #' general path, or a list of equivalent environment-specific lm fits on the
 #' optimized path for more than 1000 observations with estimable cell means.
+#' @noRd
 run_anova_met <- function(df, gen_col, env_col, rep_col, block_col = NULL, trait,
                           design_type = "RCBD", augmented_checks = NULL) {
   d <- prepare_model_data(df, gen_col, env_col, rep_col, trait, block_col, design_type, augmented_checks)
@@ -223,6 +225,7 @@ genotype_prediction_covariance <- function(model) {
 #' @param design_type Experimental design label
 #' @param augmented_checks Replicated checks for augmented designs
 #' @return Model, variance components, prediction covariance and Cullis H2
+#' @noRd
 run_mixed_model <- function(df, gen_col, env_col, rep_col, trait, block_col = NULL,
                             design_type = "RCBD", augmented_checks = NULL) {
   d <- prepare_model_data(df, gen_col, env_col, rep_col, trait, block_col, design_type, augmented_checks)
@@ -256,6 +259,7 @@ run_mixed_model <- function(df, gen_col, env_col, rep_col, trait, block_col = NU
 #' @param augmented_checks Replicated checks for augmented designs
 #' @param direction Selection direction: higher or lower
 #' @return Genotype estimates and confidence intervals
+#' @noRd
 compute_blues <- function(df, gen_col, env_col, rep_col, trait, block_col = NULL,
                           design_type = "RCBD", augmented_checks = NULL, direction = "higher") {
   d <- prepare_model_data(df, gen_col, env_col, rep_col, trait, block_col, design_type, augmented_checks)
@@ -280,6 +284,7 @@ compute_blues <- function(df, gen_col, env_col, rep_col, trait, block_col = NULL
 #' @param direction Selection direction: higher or lower
 #' @param mixed_result Optional existing result from run_mixed_model
 #' @return Genotype predictions and approximate prediction intervals
+#' @noRd
 compute_blups <- function(df, gen_col, env_col, rep_col, trait, block_col = NULL,
                           design_type = "RCBD", augmented_checks = NULL, direction = "higher", mixed_result = NULL) {
   m <- mixed_result %||% run_mixed_model(df, gen_col, env_col, rep_col, trait, block_col, design_type, augmented_checks)

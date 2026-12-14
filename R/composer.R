@@ -115,15 +115,15 @@ compose_patchwork_figure <- function(plot_list, selected_ids, cfg) {
   if (isTRUE(cfg$shared_theme)) {
     shared_theme <- switch(
       cfg$shared_theme_name %||% "theme_nature",
-      "theme_nature" = theme_meridian_nature(base_family = cfg$shared_font_family %||% "Arial",
+      "theme_nature" = theme_meridian_nature(base_family = cfg$shared_font_family %||% "sans",
                                              base_size = cfg$shared_base_size %||% 6.5),
-      "theme_bw" = ggplot2::theme_bw(base_family = cfg$shared_font_family %||% "Arial",
+      "theme_bw" = ggplot2::theme_bw(base_family = cfg$shared_font_family %||% "sans",
                                      base_size = cfg$shared_base_size %||% 6.5),
-      "theme_classic" = ggplot2::theme_classic(base_family = cfg$shared_font_family %||% "Arial",
+      "theme_classic" = ggplot2::theme_classic(base_family = cfg$shared_font_family %||% "sans",
                                                base_size = cfg$shared_base_size %||% 6.5),
-      "theme_void" = ggplot2::theme_void(base_family = cfg$shared_font_family %||% "Arial",
+      "theme_void" = ggplot2::theme_void(base_family = cfg$shared_font_family %||% "sans",
                                          base_size = cfg$shared_base_size %||% 6.5),
-      theme_meridian_nature(base_family = cfg$shared_font_family %||% "Arial",
+      theme_meridian_nature(base_family = cfg$shared_font_family %||% "sans",
                             base_size = cfg$shared_base_size %||% 6.5)
     )
     composed <- composed &
@@ -153,6 +153,7 @@ export_panels_zip <- function(plot_list, selected_ids, cfg, zip_file) {
   tmp_dir <- tempfile("meridian_panels_")
   dir.create(tmp_dir, recursive = TRUE, showWarnings = FALSE)
 
+  on.exit(unlink(tmp_dir, recursive = TRUE), add = TRUE)
   ext <- tolower(cfg$format %||% "png")
   files <- c()
   for (id in selected_ids) {

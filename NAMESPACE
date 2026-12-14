@@ -84,7 +84,6 @@ importFrom(stats,
 importFrom(tibble,column_to_rownames)
 importFrom(tidyr,pivot_wider)
 importFrom(utils,
-  getFromNamespace,
   modifyList,
   write.csv
 )

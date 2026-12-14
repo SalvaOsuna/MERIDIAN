@@ -1,3 +1,11 @@
+# MERIDIAN 0.1.3
+
+* Request NASA POWER weather only on demand. Check site identifiers, preserve numeric site IDs and distinguish missing rainfall from zero.
+* Reuse trial validation, dataset signatures and stability calculations. Keep valid trait selections when observations change.
+* Align exported heatmaps, climate plots and spatial predictions with the displayed analyses. Include WAAS and SIPC in the combined table.
+* Use system fonts, render report figures with ragg and fall back to the standard PDF device when Cairo is unavailable.
+* Remove unused analysis and report code, redundant assets and machine-specific setup. Limit the reference manual to the public interface.
+
 # MERIDIAN 0.1.2
 
 * Document installation on Windows, macOS (Apple Silicon and Intel) and Linux; add package checks and installed-app smoke tests on all three operating systems.

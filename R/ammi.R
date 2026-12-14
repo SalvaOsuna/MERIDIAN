@@ -10,11 +10,13 @@
 #' @param block_col Optional block column nested in replicate and environment
 #' @param design_type Experimental design label
 #' @param augmented_checks Replicated check genotypes for augmented designs
+#' @param input Shared genotype-by-environment means and imputation details.
 #' @return List of results for plotting and reporting
+#' @noRd
 
 run_ammi <- function(data, gen, env, rep = NULL, trait, n_axis = 2, block_col = NULL,
-                     design_type = "RCBD", augmented_checks = NULL) {
-  input <- prepare_gge_data(data, gen, env, trait)
+                     design_type = "RCBD", augmented_checks = NULL,
+                     input = prepare_gge_data(data, gen, env, trait)) {
   M <- input$matrix
   n_gen <- nrow(M); n_env <- ncol(M)
   if (length(n_axis) != 1 || !is.finite(n_axis) || n_axis < 1) stop("Select at least one AMMI axis.")

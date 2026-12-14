@@ -95,6 +95,7 @@ LABELS <- list(
 #' Match column names to expected MET roles using fuzzy matching
 #' @param col_names Character vector of column names from uploaded data
 #' @return Named list: genotype, environment, rep, block (NULL if not found)
+#' @noRd
 auto_detect_columns <- function(col_names) {
   col_lower <- tolower(col_names)
 
@@ -108,8 +109,8 @@ auto_detect_columns <- function(col_names) {
                     "^subblock$", "^incomplete_block$"),
     row         = c("^row$", "^row_coord$", "^r$"),
     col         = c("^col$", "^column$", "^col_coord$", "^c$"),
-    flowering   = c("^days_to_flowering$", "^days_to_flower$", "^flowering$", "^dtf$", "^dth$"),
-    maturity    = c("^days_to_maturity$", "^maturity$", "^dtm$")
+    flowering   = c("^daystoflowering$", "^days_to_flowering$", "^days_to_flower$", "^flowering$", "^dtf$", "^dth$"),
+    maturity    = c("^daystomaturity$", "^days_to_maturity$", "^maturity$", "^dtm$")
   )
 
   result <- list()
@@ -138,6 +139,7 @@ auto_detect_columns <- function(col_names) {
 #' @param rep_col Name of replicate column
 #' @param block_col Name of block column (can be NULL)
 #' @return List with design_type and description
+#' @noRd
 detect_design <- function(df, gen_col, env_col, rep_col, block_col = NULL) {
   if (is.null(gen_col) || is.null(env_col) || is.null(rep_col)) {
     return(list(
@@ -252,6 +254,7 @@ detect_design <- function(df, gen_col, env_col, rep_col, block_col = NULL) {
 #' @param resp_vars Character vector of response variable names
 #' @param block_col Optional block column identifying units within replicate
 #' @return List of validation messages: errors (fatal), warnings (informational)
+#' @noRd
 validate_met_data <- function(df, gen_col, env_col, rep_col, resp_vars, block_col = NULL) {
   errors <- warnings <- character()
   issues <- attr(df, "import_issues")
@@ -293,6 +296,7 @@ validate_met_data <- function(df, gen_col, env_col, rep_col, resp_vars, block_co
 #' @param expr Expression to evaluate
 #' @param session Shiny session object
 #' @return Result of expr, or NULL on error
+#' @noRd
 safe_analysis <- function(expr, session) {
   withCallingHandlers(
     tryCatch(
@@ -328,6 +332,7 @@ safe_analysis <- function(expr, session) {
 #' @param group_col Column name to group by
 #' @param traits Character vector of trait column names
 #' @return Tibble with Mean, SD, Min, Max, CV%, N per group x trait
+#' @noRd
 descriptive_summary <- function(df, group_col, traits) {
   if (native_kernel_available("cpp_group_numeric_summary")) {
     group_f <- as.factor(df[[group_col]])
@@ -385,6 +390,7 @@ descriptive_summary <- function(df, group_col, traits) {
 #' @param method "iqr" or "zscore"
 #' @param threshold Multiplier (1.5 for IQR, 3 for z-score)
 #' @return Data frame with an 'is_outlier' logical column added
+#' @noRd
 detect_outliers <- function(df, trait, group_col, method = "iqr", threshold = NULL) {
   if (is.null(threshold)) {
     threshold <- if (method == "iqr") 1.5 else 3

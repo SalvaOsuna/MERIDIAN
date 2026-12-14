@@ -30,9 +30,13 @@ analysis_event <- function(event, key, value, cache_size = 2L) {
 
 require_valid_bundle <- function(db) {
   shiny::req(db)
-  check <- validate_met_data(db$data, db$gen_col, db$env_col, db$rep_col, db$traits, db$block_col)
+  check <- db$validation %||% validate_met_data(db$data, db$gen_col, db$env_col, db$rep_col, db$traits, db$block_col)
   shiny::validate(shiny::need(check$valid, paste(check$errors, collapse = " ")))
   db
+}
+
+keep_choice <- function(selected, choices) {
+  if (length(selected) == 1L && selected %in% choices) selected else utils::head(choices, 1L)
 }
 
 frozen_builder <- function(value) {
