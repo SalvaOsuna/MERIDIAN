@@ -60,9 +60,13 @@ validated mega-environments.
 
 You can supply precomputed numeric covariates. Environmental data with
 latitude, longitude and planting/harvest dates can request daily NASA
-POWER weather. If harvest dates are missing, the workflow may estimate a
-crop-cycle duration and reports a warning; check those dates against the
-actual trial.
+POWER weather. Use **Overview → Environmental Data → Fetch NASA POWER
+weather** to send the coordinates and dates. Recalculate after changing
+the flowering or maturity mapping. Missing weather values are omitted
+from totals. A period without observations has a missing index. If
+harvest dates are missing, the workflow may estimate a crop-cycle
+duration and reports a warning; check those dates against the actual
+trial.
 
 ### Example: calculate weather summaries offline
 

@@ -138,6 +138,8 @@ MERIDIAN::plot_env_correlation(
 )
 ```
 
+See the [interactive
+example](https://salvaosuna.github.io/MERIDIAN/reference/plot_env_correlation.md).
 This helper correlates genotype means between environments using the
 available pairs. It does not estimate a genetic covariance model.
 

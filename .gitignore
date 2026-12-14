@@ -42,3 +42,4 @@ src/*.so
 .local-library/
 validation-output/
 __pycache__/
+/man/figures/meridian-mark.png

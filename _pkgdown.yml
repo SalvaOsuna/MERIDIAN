@@ -1,5 +1,7 @@
 url: https://salvaosuna.github.io/MERIDIAN/
 destination: docs
+news:
+  cran_dates: false
 template:
   bootstrap: 5
   theme: github-light
@@ -17,6 +19,7 @@ navbar:
       text: Get started
       href: articles/MERIDIAN.html
 home:
+  sidebar: false
   title: Multi-environment trial analysis with an R Shiny application
   description: >
     Explore crop trial data, fit design-aware models, study genotype-by-environment
@@ -34,15 +37,9 @@ reference:
   - calculate_enviromic_indices
   - fetch_nasa_weather
   - process_environmental_covariates
-- title: internal
+- title: Package overview
   contents:
-  - matches(".*", internal = TRUE)
-  - -run_app
-  - -plot_env_correlation
-  - -parse_date_robustly
-  - -calculate_enviromic_indices
-  - -fetch_nasa_weather
-  - -process_environmental_covariates
+  - MERIDIAN-package
 articles:
 - title: Guides
   navbar: ~

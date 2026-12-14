@@ -19,7 +19,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">MERIDIAN</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -130,7 +130,11 @@ plots. Winner groups display ties and coverage; they are exploratory
 groupings rather than validated mega-environments.</p>
 <p>You can supply precomputed numeric covariates. Environmental data
 with latitude, longitude and planting/harvest dates can request daily
-NASA POWER weather. If harvest dates are missing, the workflow may
+NASA POWER weather. Use <strong>Overview → Environmental Data → Fetch
+NASA POWER weather</strong> to send the coordinates and dates.
+Recalculate after changing the flowering or maturity mapping. Missing
+weather values are omitted from totals. A period without observations
+has a missing index. If harvest dates are missing, the workflow may
 estimate a crop-cycle duration and reports a warning; check those dates
 against the actual trial.</p>
 <div class="section level3">

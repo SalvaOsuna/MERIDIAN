@@ -83,10 +83,11 @@ pak::pkg_install("SalvaOsuna/MERIDIAN", upgrade = TRUE)
 MERIDIAN::run_app()
 ```
 
-The bundled example works offline. A browser can use a system font when
-Google Fonts is unavailable. NASA POWER weather retrieval requires
-internet access; uploaded environmental covariates remain available if
-retrieval fails.
+The example and interface use local data and system fonts. For optional
+weather downloads, run `install.packages("nasapower")` and choose
+**Fetch NASA POWER weather** under **Overview → Environmental Data**.
+This sends coordinates and date ranges to NASA POWER. If a request
+fails, the app keeps the original covariates.
 
 ## Reports and optional tools
 

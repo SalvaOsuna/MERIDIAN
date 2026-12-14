@@ -26,3 +26,4 @@ safeBackup
 ^.*\.Rcheck$
 ^.*\.tar\.gz$
 ^\.(agents|codex|aws)$
+^man/figures/meridian-mark\.png$

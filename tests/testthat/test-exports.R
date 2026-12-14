@@ -52,3 +52,29 @@ test_that("a missing Cairo device falls back to a real PDF", {
     expect_identical(readBin(file, "raw", n = 4), charToRaw("%PDF"))
   }
 })
+
+test_that("a failed refresh or dataset change cannot leave an old report available", {
+  bundle <- shiny::reactiveVal(example_bundle())
+  data_result <- list(data_bundle = bundle)
+  local_mocked_bindings(render_meridian_report = function(output_file, output_format, params, ...) {
+    if (params$report_title == "fail") stop("Test rendering failure")
+    writeLines(params$report_title, output_file)
+  })
+  shiny::testServer(mod_reports_server, args = list(data_result = data_result), {
+    session$flushReact()
+    session$setInputs(report_title = "first", report_format = "HTML", generate_report = 1)
+    first <- report_file()
+    expect_true(file.exists(first))
+    session$setInputs(report_title = "fail", generate_report = 2)
+    expect_false(file.exists(first))
+    expect_null(report_file())
+    session$setInputs(report_title = "second", generate_report = 3)
+    second <- report_file()
+    changed <- example_bundle()
+    changed$data$GrainYield[1] <- 100
+    bundle(changed)
+    session$flushReact()
+    expect_false(file.exists(second))
+    expect_null(report_file())
+  })
+})

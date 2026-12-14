@@ -24,7 +24,9 @@ calculate_enviromic_indices(daily_weather, dtf_mean = NULL, dtm_mean = NULL)
 
 ## Value
 
-A single-row data frame with computed indices
+A single-row data frame with computed indices. Missing measurements and
+-999 are omitted. An index with no observed days is missing. Totals for
+incomplete series cover only observed days.
 
 ## Details
 

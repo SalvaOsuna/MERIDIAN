@@ -102,13 +102,14 @@ modules and interpretation limits.
 
 ## Explore environment correlations in a script
 
-```{r environment-correlations}
+```{r environment-correlations, eval=FALSE}
 MERIDIAN::plot_env_correlation(
   trial, gen_col = "Genotype", env_col = "Environment",
   trait = "GrainYield", method = "pearson"
 )
 ```
 
+See the [interactive example](../reference/plot_env_correlation.html).
 This helper correlates genotype means between environments using the available
 pairs. It does not estimate a genetic covariance model.
 

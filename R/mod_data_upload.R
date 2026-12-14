@@ -445,7 +445,6 @@ mod_data_upload_server <- function(id) {
       validation <- validate_met_data(df, gen_col, env_col, rep_col, traits, block_col)
 
       # Detect design
-      detected_design <- detect_design(df, gen_col, env_col, rep_col, block_col)
       selected_design <- input$design_manual %||% "Auto"
 
       design <- if (!identical(selected_design, "Auto")) {
@@ -458,12 +457,13 @@ mod_data_upload_server <- function(id) {
           source = "Manual"
         )
       } else {
+        detected_design <- detect_design(df, gen_col, env_col, rep_col, block_col)
         detected_design$source <- "Auto"
         detected_design
       }
 
       aug_checks <- character(0)
-      if (identical(design$design, "Augmented")) {
+      if (identical(design$design, "Augmented") && length(gen_col) && gen_col %in% names(df)) {
         aug_checks <- intersect(input$aug_checks %||% character(0), unique(as.character(df[[gen_col]])))
       }
 

@@ -267,6 +267,11 @@ source("tools/validate_app.R")
 source("tools/check_package.R")
 ```
 
+The GitHub Actions workflow builds one source archive with R release and checks
+that same archive on Linux, Windows and macOS. The Linux R-devel job also
+builds the PDF manual and runs the incoming checks. Download `MERIDIAN-source`
+from a successful run and extract the source tarball before submission.
+
 The tests cover statistical invariance, native/R agreement, missing cells, invalid data, Shiny state, spatial predictions, Excel round trips, image file signatures and report content. Browser checks are in `tools/browser_validation.cjs` and `tools/browser_tabs.cjs`; start `tools/launch_validation_app.R`, then run these with Node and Playwright. Outputs are written to the ignored `validation-output/` directory.
 
 ## Deployment

@@ -159,7 +159,8 @@ detect_design <- function(df, gen_col, env_col, rep_col, block_col = NULL) {
       )
 
     total_gen <- dplyr::n_distinct(df[[gen_col]])
-    n_reps    <- dplyr::n_distinct(df[[rep_col]])
+    reps_by_env <- table(as.character(env_summaries[[env_col]]))
+    n_reps <- if (length(unique(reps_by_env)) == 1L) unname(reps_by_env[1L]) else NA_integer_
 
     # If block column exists, check for incomplete blocks
     if (!is.null(block_col) && block_col %in% names(df)) {
@@ -201,7 +202,7 @@ detect_design <- function(df, gen_col, env_col, rep_col, block_col = NULL) {
           description = paste0(
             "Alpha-lattice / incomplete block design detected: ",
             round(avg_gen_per_block), " genotypes per block (", total_gen, " total). ",
-            n_reps, " replicates."
+            if (is.na(n_reps)) "Replication varies by environment." else paste(n_reps, "replicates.")
           ),
           icon = "th"
         ))
@@ -211,7 +212,7 @@ detect_design <- function(df, gen_col, env_col, rep_col, block_col = NULL) {
     # Default: RCBD
     all_complete <- all(env_summaries$n_gen == total_gen)
 
-    if (all_complete && n_reps >= 2) {
+    if (all_complete && !is.na(n_reps) && n_reps >= 2) {
       return(list(
         design = "RCBD",
         description = paste0(
@@ -227,7 +228,7 @@ detect_design <- function(df, gen_col, env_col, rep_col, block_col = NULL) {
     list(
       design = "Unbalanced",
       description = paste0(
-        "Unbalanced design: not all genotypes present in every rep/environment. ",
+        "Unbalanced design: incomplete blocks or unequal replication across environments. ",
         total_gen, " genotypes, ", dplyr::n_distinct(df[[env_col]]), " environments."
       ),
       icon = "exclamation-triangle"

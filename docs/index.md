@@ -127,9 +127,9 @@ Review design diagnostics, missing-cell processing and uncertainty
 before using results for selection. Further details are in the [analysis
 guide](https://salvaosuna.github.io/MERIDIAN/articles/analysis-workflow.html#interpretation-and-limits).
 
-## Help and development
+## Project
 
-Report reproducible problems or request improvements in the [GitHub
-issue tracker](https://github.com/SalvaOsuna/MERIDIAN/issues). Source
-code, tests and development instructions are available in the
-[repository](https://github.com/SalvaOsuna/MERIDIAN).
+[Source code](https://github.com/SalvaOsuna/MERIDIAN) · [Report an
+issue](https://github.com/SalvaOsuna/MERIDIAN/issues) · [Authors and
+citation](https://salvaosuna.github.io/MERIDIAN/authors.md) · [MIT
+license](https://salvaosuna.github.io/MERIDIAN/LICENSE.md)

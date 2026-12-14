@@ -20,3 +20,9 @@
   : Fetch daily weather parameters from NASA POWER API
 - [`process_environmental_covariates()`](https://salvaosuna.github.io/MERIDIAN/reference/process_environmental_covariates.md)
   : Process environmental covariates table and calculate derived indices
+
+## Package overview
+
+- [`MERIDIAN`](https://salvaosuna.github.io/MERIDIAN/reference/MERIDIAN-package.md)
+  [`MERIDIAN-package`](https://salvaosuna.github.io/MERIDIAN/reference/MERIDIAN-package.md)
+  : MERIDIAN

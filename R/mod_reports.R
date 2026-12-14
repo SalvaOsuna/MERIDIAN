@@ -292,8 +292,8 @@ mod_reports_server <- function(id, data_result, plot_registry = NULL) {
 
     # ---- User-driven Report Registry ----
     registry_items <- shiny::reactive(get_report_registry_items(plot_registry))
-    registry_plot_items <- shiny::reactive(get_report_plot_items(plot_registry))
-    registry_table_items <- shiny::reactive(get_report_table_items(plot_registry))
+    registry_plot_items <- shiny::reactive(Filter(function(x) x$type == "plot", registry_items()))
+    registry_table_items <- shiny::reactive(Filter(function(x) x$type == "table", registry_items()))
     current_dataset_signature <- shiny::reactive(bundle_signature(db()))
 
     plot_choices <- shiny::reactive({
@@ -625,18 +625,25 @@ mod_reports_server <- function(id, data_result, plot_registry = NULL) {
       out
     })
 
-    shiny::observeEvent(current_dataset_signature(), {
-      preview_plot(NULL); preview_key(NULL); composed_preview(NULL); composed_key(NULL)
-    }, ignoreInit = TRUE)
-    # ---- Report generation ----
+    # Each session owns at most one downloadable report, including on failure.
     report_file <- shiny::reactiveVal(NULL)
-    report_meta <- shiny::reactiveVal(list(
-      filename = "MERIDIAN_Report.html",
-      content_type = "text/html"
-    ))
-    shiny::observeEvent(current_dataset_signature(), { report_file(NULL) }, ignoreInit = TRUE)
     report_error <- shiny::reactiveVal("")
     report_status <- shiny::reactiveVal("No report generated yet.")
+    discard_report <- function() {
+      previous <- shiny::isolate(report_file())
+      if (!is.null(previous)) unlink(previous)
+      report_file(NULL)
+      report_error("")
+      report_status("No report generated yet.")
+    }
+    session$onSessionEnded(discard_report)
+    shiny::observeEvent(current_dataset_signature(), {
+      preview_plot(NULL)
+      preview_key(NULL)
+      composed_preview(NULL)
+      composed_key(NULL)
+      discard_report()
+    }, ignoreInit = TRUE)
 
     output$report_status_ui_main <- shiny::renderUI({
       shiny::tags$div(class = "alert alert-secondary", report_status())
@@ -646,24 +653,20 @@ mod_reports_server <- function(id, data_result, plot_registry = NULL) {
     })
     output$report_error <- shiny::renderText(report_error())
 
-    output$download_report_auto <- shiny::downloadHandler(
-      filename = function() report_meta()$filename %||% "MERIDIAN_Report.html",
+    report_download <- function() shiny::downloadHandler(
+      filename = function() basename(req(report_file())),
       content = function(file) {
-        req(report_file(), file.exists(report_file()))
-        file.copy(report_file(), file, overwrite = TRUE)
+        path <- req(report_file())
+        req(file.exists(path))
+        file.copy(path, file, overwrite = TRUE)
       }
     )
-    output$download_report_manual <- shiny::downloadHandler(
-      filename = function() report_meta()$filename %||% "MERIDIAN_Report.html",
-      content = function(file) {
-        req(report_file(), file.exists(report_file()))
-        file.copy(report_file(), file, overwrite = TRUE)
-      }
-    )
+    output$download_report_auto <- report_download()
+    output$download_report_manual <- report_download()
     shiny::outputOptions(output, "download_report_auto", suspendWhenHidden = FALSE)
 
     observeEvent(input$generate_report, {
-      report_error("")
+      discard_report()
       showModal(shiny::modalDialog(
         title = "Generating Report",
         shiny::tags$p("Please wait while MERIDIAN compiles your report..."),
@@ -684,18 +687,20 @@ mod_reports_server <- function(id, data_result, plot_registry = NULL) {
         table_ids <- input$report_table_ids %||% character(0)
         tbls <- lapply(table_ids, build_registry_table)
         names(tbls) <- vapply(registry_table_items()[table_ids], function(x) x$label, character(1))
+        included <- plot_ids
         if (isTRUE(input$report_include_composed)) {
           ids <- selected_comp_ids()
           if (length(ids) < 2) stop("Select at least two plots in Figure Composer before including a composed figure.")
           panels <- lapply(ids, function(id) build_registry_plot(id, customize = TRUE)); names(panels) <- ids
+          included <- union(included, ids)
           plot_objs[["Composed figure"]] <- compose_patchwork_figure(panels, ids, comp_cfg())
         }
-        methods_text <- build_methods_text(db(), items = c(plot_items, registry_table_items()[table_ids]))
+        methods_text <- build_methods_text(db(), items = c(registry_plot_items()[included], registry_table_items()[table_ids]))
 
         report_status("Building document...")
         fmt <- input$report_format %||% "HTML"
         ext <- if (identical(fmt, "PDF")) ".pdf" else ".html"
-        out <- file.path(tempdir(), basename(tempfile("MERIDIAN_Report_", fileext = ext)))
+        out <- tempfile("MERIDIAN_Report_", fileext = ext)
 
         params <- list(
           report_title = input$report_title,
@@ -716,10 +721,6 @@ mod_reports_server <- function(id, data_result, plot_registry = NULL) {
 
         render_meridian_report(out, fmt, params, session = session)
         report_file(out)
-        report_meta(list(
-          filename = basename(out),
-          content_type = if (identical(fmt, "PDF")) "application/pdf" else "text/html"
-        ))
         report_status(paste0("Report ready: ", basename(out)))
         removeModal()
         session$onFlushed(function() {

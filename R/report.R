@@ -57,7 +57,7 @@ render_meridian_report <- function(output_file, output_format, params, session =
   if (file.exists(css)) file.copy(css, file.path(work, "report_styles.css"))
   output_file <- normalizePath(output_file, winslash = "/", mustWork = FALSE)
   is_pdf <- identical(toupper(output_format), "PDF")
-  html <- if (is_pdf) file.path(work, "report.html") else output_file
+  html <- file.path(work, "report.html")
   rmarkdown::render(file.path(work, "report.Rmd"), output_file = html,
     output_format = rmarkdown::html_document(self_contained = TRUE,
       css = if (file.exists(file.path(work, "report_styles.css"))) file.path(work, "report_styles.css") else NULL),
@@ -65,6 +65,8 @@ render_meridian_report <- function(output_file, output_format, params, session =
   if (is_pdf) {
     if (!requireNamespace("pagedown", quietly = TRUE)) stop("PDF reports require the optional package 'pagedown'.")
     pagedown::chrome_print(input = html, output = output_file)
+  } else if (!file.copy(html, output_file, overwrite = TRUE)) {
+    stop("Could not save the HTML report.")
   }
   if (!file.exists(output_file) || file.info(output_file)$size == 0) stop("The report output was not created.")
   invisible(output_file)

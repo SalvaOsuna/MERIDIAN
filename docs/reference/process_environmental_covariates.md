@@ -35,7 +35,14 @@ process_environmental_covariates(
 
 ## Value
 
-Processed data frame with computed environmental indices
+One row per environment, including weather indices. In the absence of
+location or date columns the original data are returned.
+
+## Details
+
+Requests site coordinates and date ranges from 'NASA POWER' using the
+optional 'nasapower' package. Missing harvest dates use the mean
+observed duration between 30 and 200 days, or 120 days if none qualify.
 
 ## Examples
 

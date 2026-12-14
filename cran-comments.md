@@ -1,27 +1,34 @@
-## Test Environments
+## MERIDIAN 0.1.3
 
-* Local Windows 10 x64, R 4.4.2
+MERIDIAN is an interactive application for analysing multi-environment crop
+trials. The bundled example, statistical analyses and automated tests run
+without downloading weather data. The optional weather action sends site
+coordinates and dates to NASA POWER. The application uses system fonts.
 
-## R CMD check results
+## Local checks
 
-0 errors | 0 warnings | 2 notes
+Ubuntu 26.04, R 4.5.2, Pandoc 3.10, g++ 15.2.0
 
-## Submission Notes
+- R CMD build and R CMD check --as-cran --no-manual completed with
+  0 errors, 0 warnings and 3 notes.
+- All 262 test expectations passed without warnings or skips.
+- The restricted local build environment could not resolve external hosts
+  for incoming checks or verify the system time. The compiler flag
+  -mno-omit-leaf-frame-pointer comes from R CMD config CXX17FLAGS on Ubuntu.
+  The package does not set compiler flags.
 
-This is a new submission.
+## Maintainer checklist before submission
 
-MERIDIAN is a Shiny application packaged with golem. It imports several packages
-for the interactive UI and statistical workflows. Report/export-related packages
-are listed in Suggests and are used conditionally.
+- Review the current R-CMD-check run for the exact commit. The source job
+  builds the package with R release. All jobs use the same source archive.
+  Review the R-devel incoming checks, URLs, PDF manual, and platform logs.
+- Confirm the maintainer name, contact address, rights to the code, logo and
+  simulated data, and whether CRAN sent feedback on any previous submission.
+- Download MERIDIAN-source from the verified run. Extract the .tar.gz from
+  the artifact ZIP. Recheck that exact archive with current R-devel and
+  record the results and any remaining notes in the submission comment.
+- If this is a resubmission, explain how each previous comment was addressed.
+  Do not submit a second copy while a previous submission is pending.
 
-The remaining local notes are:
-
-* New submission.
-* The local Windows check environment was unable to verify current time.
-
-Pandoc was available during the final local check.
-
-The local check machine has TinyTeX installed, but Windows group policy blocks
-execution of `pdflatex.exe` and `tlmgr.bat`. Because of that local policy, the
-PDF manual could not be built in this environment when `manual = TRUE` was
-requested. The HTML manual and all Rd checks passed.
+[Repository policy](https://cran.r-project.org/web/packages/policies.html)
+and [submission checklist](https://cran.r-project.org/web/packages/submission_checklist.html).

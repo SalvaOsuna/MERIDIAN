@@ -88,3 +88,12 @@ test_that("each declared augmented check has within-environment replication", {
   expect_error(prepare_model_data(d, "gen", "env", "rep", "y",
     design_type = "Augmented", augmented_checks = c("G01", "G02")), "Each selected check")
 })
+
+test_that("replicate labels can be local or unique across environments", {
+  d <- balanced_fixture()
+  expected <- detect_design(d, "gen", "env", "rep")
+  d$rep <- interaction(d$env, d$rep)
+  expect_equal(detect_design(d, "gen", "env", "rep"), expected)
+  d <- d[d$rep != d$rep[1], ]
+  expect_equal(detect_design(d, "gen", "env", "rep")$design, "Unbalanced")
+})
