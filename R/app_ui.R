@@ -48,7 +48,7 @@ app_ui <- function(request) {
     header = shiny::tags$head(
       shiny::tags$link(rel = "stylesheet", href = "assets/styles.css"),
       shiny::tags$meta(name = "viewport", content = "width=device-width, initial-scale=1"),
-      shiny::tags$title("MERIDIAN")
+      shiny::tags$link(rel = "icon", type = "image/png", href = "assets/logo.png")
     ),
     fillable = TRUE,
 

@@ -9,7 +9,7 @@ async function launchTrialApp(defaultPort = 3876, checkErrors = true) {
   const page = await browser.newPage({viewport: {width: 1600, height: 1100}, acceptDownloads: true});
   page.setDefaultTimeout(90000);
   page.on('pageerror', e => console.error('Browser error:', e.message));
-  page.on('console', m => { if (m.type() === 'error') console.error('Console error:', m.text()); });
+  page.on('console', m => { if (m.type() === 'error') console.error('Console error:', m.text(), m.location().url); });
   page.on('response', r => { if (r.status() >= 400) console.warn('HTTP', r.status(), r.url()); });
   await page.goto('http://127.0.0.1:' + port);
   const errors = async () => {

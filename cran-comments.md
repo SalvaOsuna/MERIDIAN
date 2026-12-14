@@ -13,7 +13,7 @@ on Linux, macOS and Windows. Each system also installed the package with
 required dependencies only and served the application, stylesheet and logo
 over HTTP. Incoming checks and the PDF manual are assigned to R-devel.
 
-[Release checks and source archive](https://github.com/SalvaOsuna/MERIDIAN/actions/runs/49334667582)
+[Check results and source archives](https://github.com/SalvaOsuna/MERIDIAN/actions/workflows/R-CMD-check.yaml?query=branch%3Amain)
 
 ## Local checks
 
@@ -21,7 +21,7 @@ Ubuntu 26.04, R 4.5.2, Pandoc 3.10, g++ 15.2.0
 
 - R CMD build and R CMD check --as-cran --no-manual completed with
   0 errors, 0 warnings and 3 notes.
-- All 262 test expectations passed without warnings or skips.
+- All 264 test expectations passed without warnings or skips.
 - The restricted local build environment could not resolve external hosts
   for incoming checks or verify the system time. The compiler flag
   -mno-omit-leaf-frame-pointer comes from R CMD config CXX17FLAGS on Ubuntu.

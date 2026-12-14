@@ -8,6 +8,8 @@ test_that("the public launcher returns an app and renders its UI offline", {
   rendered <- htmltools::renderTags(app_ui(NULL))
   expect_match(rendered$html, "MERIDIAN", fixed = TRUE)
   expect_match(rendered$head, "assets/styles.css", fixed = TRUE)
+  expect_match(rendered$head, 'rel="icon"[^>]+assets/logo[.]png')
+  expect_length(regmatches(rendered$head, gregexpr("<title>", rendered$head, fixed = TRUE))[[1]], 1L)
 })
 
 test_that("the bundled example loads with covariates without a weather request", {
