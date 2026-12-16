@@ -1,19 +1,25 @@
-## MERIDIAN 0.1.3
+# MERIDIAN 0.1.3
 
-MERIDIAN is an interactive application for analysing multi-environment crop
-trials. The bundled example, statistical analyses and automated tests run
-without downloading weather data. The optional weather action sends site
-coordinates and dates to NASA POWER. The application uses system fonts.
+## Text for the CRAN Optional comment field
 
-## Release checks
+This is a resubmission of MERIDIAN following the April 2026 review of version 0.1.0.
+Version 0.1.3 addresses both issues raised by CRAN.
 
-On 14 December 2026 the same source archive built by R 4.6.2 passed
-R CMD check --as-cran --no-manual with 0 errors, 0 warnings and 0 notes
-on Linux, macOS and Windows. Each system also installed the package with
-required dependencies only and served the application, stylesheet and logo
-over HTTP. Incoming checks and the PDF manual are assigned to R-devel.
+- 27 April — I removed the link to LICENSE.md from README.md because LICENSE.md is excluded from the source package.
+- 29 April — I included a top-level LICENSE file with the MIT template fields YEAR and COPYRIGHT HOLDER. The License field in DESCRIPTION reads "MIT + file LICENSE".
 
-[Check results and source archives](https://github.com/SalvaOsuna/MERIDIAN/actions/workflows/R-CMD-check.yaml?query=branch%3Amain)
+I checked the same source archive with R-devel using R CMD check --as-cran.
+It passed with 0 errors, 0 warnings and 1 NOTE ("New submission").
+Both the PDF and HTML manuals passed validation.
+
+## Verification record
+
+The [verified source archive](https://github.com/SalvaOsuna/MERIDIAN/actions/runs/49344802736/artifacts/16789060668)
+was built with R 4.6.2 on 14 December 2026.
+[All eight jobs passed](https://github.com/SalvaOsuna/MERIDIAN/actions/runs/49344802736).
+On Linux, macOS and Windows, R CMD check --as-cran --no-manual returned
+0 errors, 0 warnings and 0 notes. Each platform also served the installed
+application, stylesheet and logo over HTTP with required dependencies only.
 
 ## Local checks
 
@@ -27,18 +33,11 @@ Ubuntu 26.04, R 4.5.2, Pandoc 3.10, g++ 15.2.0
   -mno-omit-leaf-frame-pointer comes from R CMD config CXX17FLAGS on Ubuntu.
   The package does not set compiler flags.
 
-## Maintainer checklist before submission
+## Before submission
 
-- Review the current R-CMD-check run for the exact commit. The source job
-  builds the package with R release. All jobs use the same source archive.
-  Review the R-devel incoming checks, URLs, PDF manual, and platform logs.
-- Confirm the maintainer name, contact address, rights to the code, logo and
-  simulated data, and whether CRAN sent feedback on any previous submission.
-- Download MERIDIAN-source from the verified run. Extract the .tar.gz from
-  the artifact ZIP. Recheck that exact archive with current R-devel and
-  record the results and any remaining notes in the submission comment.
-- If this is a resubmission, explain how each previous comment was addressed.
-  Do not submit a second copy while a previous submission is pending.
+- Confirm the maintainer name, contact address and rights to the code, logo and simulated data.
+- Extract MERIDIAN_0.1.3.tar.gz from the verified artifact ZIP. If the source changes, rebuild and recheck the new archive and update the results above.
+- Check that no submission is pending. Upload the .tar.gz via the [CRAN submission form](https://CRAN.R-project.org/submit.html), paste only the text under the first heading into Optional comment, and confirm the email.
 
 [Repository policy](https://cran.r-project.org/web/packages/policies.html)
 and [submission checklist](https://cran.r-project.org/web/packages/submission_checklist.html).
